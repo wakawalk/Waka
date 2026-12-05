@@ -790,7 +790,8 @@
     // =========================================================================
     // --- Strength log: kept separately from meal and API settings ---
     const WORKOUT_KEY = 'pfc_workout_v1';
-    const WORKOUT_PRESETS = ['ベンチプレス','ペクトラル','ラットプルダウン','ショルダープレス','サイドレイズ','ケーブルプル','スクワット'];
+    const WORKOUT_GROUPS = [["胸",["ベンチプレス","ケーブルフライ","ペクトラルフライ","チェストプレス"]],["背中",["ラットプルダウン","プルダウン","プーリー","ワンハンドダンベルロウ"]],["肩",["ダンベルショルダープレス","サイドレイズ","フェイスプル","マシンショルダープレス"]],["腹筋・ウエスト",["ロータリートーソ","サイドプランク"]]];
+    const WORKOUT_PRESET_KEYS = new Set(WORKOUT_GROUPS.flatMap(([, exercises]) => exercises.map(workoutNameKey)));
     function workoutNameKey(value) {
       return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
     }
@@ -807,7 +808,11 @@
       const days = Object.keys(logs).filter(d => Array.isArray(logs[d]) && logs[d].length).sort().reverse();
       const entries = logs[selectedDate] || [];
       const recent = Array.from(new Set(days.flatMap(d => logs[d].map(entry => entry.name))));
-      const suggestions = Array.from(new Set([...recent, ...WORKOUT_PRESETS])).slice(0, 10);
+      const customRecent = recent.filter(exercise => !WORKOUT_PRESET_KEYS.has(workoutNameKey(exercise))).slice(0, 5);
+      const exerciseButton = exercise => {
+        const selected = workoutNameKey(name) === workoutNameKey(exercise);
+        return <button key={exercise} type="button" aria-pressed={selected} onClick={() => setName(exercise)} className={'min-h-10 rounded-lg px-2 py-2 text-xs leading-snug text-left font-semibold ' + (selected ? 'bg-blue-100 text-blue-800 ring-1 ring-blue-400' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>{exercise}</button>;
+      };
       const lastDate = name.trim() ? days.find(d => d < selectedDate && logs[d].some(e => workoutNameKey(e.name) === workoutNameKey(name))) : null;
       const lastEntries = lastDate ? logs[lastDate].filter(e => workoutNameKey(e.name) === workoutNameKey(name)) : [];
       const lastSets = lastEntries.flatMap(e => e.sets);
@@ -857,8 +862,17 @@
             <div className="space-y-2">
               <label htmlFor="workout-name" className="block text-xs font-bold text-slate-700">種目</label>
               <input id="workout-name" className={field} value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="例：ベンチプレス" />
-              <div className="flex flex-wrap gap-1.5">
-                {suggestions.map(exercise => <button key={exercise} type="button" onClick={() => setName(exercise)} className="rounded-full bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700">{exercise}</button>)}
+              <div className="space-y-2.5 pt-1">
+                {WORKOUT_GROUPS.map(([part, exercises]) => (
+                  <section key={part} aria-label={part} className="space-y-1.5">
+                    <h2 className="text-xs font-bold text-slate-600">{part}</h2>
+                    <div className="grid grid-cols-2 gap-1.5">{exercises.map(exerciseButton)}</div>
+                  </section>
+                ))}
+                {!!customRecent.length && <section aria-label="最近使った他の種目" className="space-y-1.5">
+                  <h2 className="text-xs font-bold text-slate-600">最近使った他の種目</h2>
+                  <div className="grid grid-cols-2 gap-1.5">{customRecent.map(exerciseButton)}</div>
+                </section>}
               </div>
             </div>
             {lastDate && <div className="p-3 rounded-xl bg-blue-50 space-y-1.5">
