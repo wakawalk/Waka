@@ -679,6 +679,8 @@
             {activeTab === 'home' && (
               <HomeView
                 selectedDate={selectedDate}
+                apiKey={apiKey}
+                onGoSettings={() => setActiveTab('settings')}
                 goals={goals}
                 dayTotals={dayTotals}
                 dayEntries={dayEntries}
@@ -908,6 +910,21 @@
       const field = 'min-w-0 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base';
       return (
         <div className="space-y-4">
+          <section aria-label="筋トレのAI採点" className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-sm">筋トレのAI採点</h2>
+              <button type="button" onClick={entries.length && !apiKey.trim() ? onGoSettings : scoreWorkout} disabled={!entries.length || scoring}
+                className="rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-55">
+                {scoring ? '採点中…' : entries.length && !apiKey.trim() ? 'Geminiキーを設定' : currentAssessment ? 'AIで再採点' : 'AIで採点'}
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">{!entries.length ? 'この日には保存済みの筋トレがありません。下で種目を保存すると採点できます。' : !apiKey.trim() ? 'このブラウザにGeminiキーが未設定です。' : '押したときだけ、この日と同じ種目の前回のセット記録をGeminiに送ります。'}</p>
+            {currentAssessment && <div role="status" className="rounded-xl bg-blue-50 p-3 text-blue-950">
+              <p className="text-xl font-bold">{currentAssessment.score}<span className="text-xs font-medium"> / 100点</span></p>
+              <p className="mt-1 text-sm">{currentAssessment.comment}</p>
+            </div>}
+            {scoreError && <p role="alert" className="text-xs text-red-700">{scoreError}</p>}
+          </section>
           <form onSubmit={save} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
             <div>
               <h1 className="font-bold text-lg">{editing ? '筋トレ記録を編集' : '筋トレ記録'}</h1>
@@ -961,20 +978,7 @@
             </div>
           </form>
           <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-bold text-sm">この日の記録</h2>
-              {!!entries.length && (apiKey.trim() ? (
-                <button type="button" onClick={scoreWorkout} disabled={scoring} className="rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-60">
-                  {scoring ? '採点中…' : currentAssessment ? 'AIで再採点' : 'AIで採点'}
-                </button>
-              ) : <button type="button" onClick={onGoSettings} className="text-xs font-semibold text-blue-700">Geminiキーを設定</button>)}
-            </div>
-            {!!entries.length && <p className="text-xs text-slate-500">採点すると、この日と同じ種目の前回のセット記録をGeminiに送ります。点数は記録からの目安です。</p>}
-            {currentAssessment && <div role="status" className="rounded-xl bg-blue-50 p-3 text-blue-950">
-              <p className="text-xl font-bold">{currentAssessment.score}<span className="text-xs font-medium"> / 100点</span></p>
-              <p className="mt-1 text-sm">{currentAssessment.comment}</p>
-            </div>}
-            {scoreError && <p role="alert" className="text-xs text-red-700">{scoreError}</p>}
+            <h2 className="font-bold text-sm">この日の記録</h2>
             {!entries.length && <p className="text-xs text-slate-500">まだ記録はありません。</p>}
             {entries.map(entry => <div key={entry.id} className="rounded-xl border border-slate-200 p-3 space-y-1">
               <div className="flex justify-between gap-2 items-center">
@@ -1000,8 +1004,69 @@
     // =========================================================================
     // 1. HOME VIEW
     // =========================================================================
+    // Nutrient guidance uses only daily totals and existing app targets.
+    const MEAL_SCORE_KEY = 'pfc_meal_scores_v1';
+    function MealAssessment({date, goals, totals, hasEntries, apiKey = '', onGoSettings}) {
+      const [assessment, setAssessment] = useState(() => {
+        try { return JSON.parse(localStorage.getItem(MEAL_SCORE_KEY) || '{}')[date] || null; }
+        catch (_) { return null; }
+      });
+      const [scoring, setScoring] = useState(false);
+      const [message, setMessage] = useState('');
+      const inProgress = date >= getJSTDateString(0);
+      const numbers = object => Object.fromEntries(['kcal','p','f','c'].map(key => [key, Math.round(Number(object[key]) || 0)]));
+      const summary = {logged:numbers(totals), targets:numbers(goals), provisional:inProgress};
+      const signature = JSON.stringify(summary);
+      const shown = hasEntries && assessment?.signature === signature ? assessment : null;
+      async function rate() {
+        if (!hasEntries || scoring || !apiKey.trim()) return;
+        setScoring(true);
+        setMessage('');
+        try {
+          const prompt = [
+            '日本語。食事の記録を、設定した1日の目標への近さという観点だけで100点満点の目安を付ける。kcalはカロリー、p/f/cはグラム。カロリーとたんぱく質を重視し、脂質・炭水化物は補助。',
+            'provisionalがtrueなら途中の暫定評価。記録から分からない栄養素や体調、食事時間は断定しない。食事が少なすぎることを褒めず、超過を罰したり、絶食・食事抜き・無理な帳尻合わせを勧めたりしない。',
+            '今の記録に対する具体的な一言を日本語で40〜70字程度。出力はJSONのみ。形式：{"score":82,"comment":"たんぱく質は目標に近い。次も1食に偏らないよう意識しよう。"}',
+            '入力JSON: ' + signature
+          ].join('\n');
+          const v = await callGeminiAPI({apiKey, prompt});
+          const comment = typeof v?.comment === 'string' ? v.comment.replace(/\s+/g, ' ').trim() : '';
+          if (!Number.isInteger(v?.score) || v.score < 0 || v.score > 100 || !comment || comment.length > 120) throw new Error('invalid result');
+          const next = {signature, score:v.score, comment};
+          setAssessment(next);
+          try {
+            const all = {...JSON.parse(localStorage.getItem(MEAL_SCORE_KEY) || '{}'), [date]:next};
+            localStorage.setItem(MEAL_SCORE_KEY, JSON.stringify(Object.fromEntries(Object.keys(all).sort().reverse().slice(0,90).map(d => [d,all[d]]))));
+          } catch (_) { setMessage('評価は表示できましたが、この端末に保存できませんでした。'); }
+        } catch (e) {
+          const m = String(e?.message || '');
+          setMessage(m.includes('(429)') ? 'Geminiの利用上限に達しました。時間をおいて試してください。' :
+            /\((400|401|403)\)/.test(m) ? '採点できませんでした。Geminiキーと利用設定を確認してください。' :
+            '採点できませんでした。時間をおいてもう一度試してください。');
+        } finally { setScoring(false); }
+      }
+      return (
+        <section aria-label="食事のAI採点" className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-bold text-sm">食事のAI採点</h2>
+            <button type="button" onClick={hasEntries && !apiKey.trim() ? onGoSettings : rate} disabled={!hasEntries || scoring} className="rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-55">
+              {scoring ? '採点中…' : hasEntries && !apiKey.trim() ? 'Geminiキーを設定' : shown ? 'AIで再採点' : 'AIで採点'}
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">{!hasEntries ? 'この日の食事を保存すると採点できます。' : !apiKey.trim() ? 'このブラウザにGeminiキーが未設定です。' : '押したときだけ、この日のカロリー・PFC合計と目標値をGeminiに送ります。'}</p>
+          {shown && <div role="status" className="rounded-xl bg-blue-50 p-3 text-blue-950">
+            <p className="text-xl font-bold">{shown.score}<span className="text-xs font-medium"> / 100点{inProgress ? '（暫定）' : ''}</span></p>
+            <p className="mt-1 text-sm">{shown.comment}</p>
+          </div>}
+          {message && <p role="alert" className="text-xs text-red-700">{message}</p>}
+        </section>
+      );
+    }
+
     function HomeView({
       selectedDate,
+      apiKey,
+      onGoSettings,
       goals,
       dayTotals,
       dayEntries,
@@ -1123,6 +1188,8 @@
               })}
             </div>
           </section>
+
+          <MealAssessment key={selectedDate} date={selectedDate} goals={goals} totals={dayTotals} hasEntries={dayEntries.length > 0} apiKey={apiKey} onGoSettings={onGoSettings} />
 
           {/* Today's Meal List */}
           <section className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
