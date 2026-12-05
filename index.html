@@ -113,6 +113,7 @@
         className
       };
       switch (name) {
+        case 'dumbbell': return <svg {...props}><path d="M4 9v6m3-9v12m10-12v12m3-9v6M7 12h10"/></svg>;
         case 'home':
           return <svg {...props}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>;
         case 'plus':
@@ -728,6 +729,10 @@
               />
             )}
 
+            {activeTab === 'workout' && (
+              <WorkoutView key={selectedDate} selectedDate={selectedDate} onSelectDate={setSelectedDate} showToast={showToast} />
+            )}
+
             {activeTab === 'settings' && (
               <SettingsView
                 goals={goals}
@@ -754,10 +759,11 @@
 
           {/* Bottom Navigation Bar */}
           <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur border-t border-slate-200 safe-bottom z-30">
-            <div className="grid grid-cols-4 py-1.5">
+            <div className="grid grid-cols-5 py-1.5">
               {[
                 { id: 'home', label: 'ホーム', icon: 'home' },
                 { id: 'record', label: '記録する', icon: 'plus-circle' },
+                { id: 'workout', label: '筋トレ', icon: 'dumbbell' },
                 { id: 'history', label: '履歴・分析', icon: 'chart' },
                 { id: 'settings', label: '設定・食品', icon: 'settings' }
               ].map(tab => {
@@ -777,6 +783,129 @@
               })}
             </div>
           </nav>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // --- Strength log: kept separately from meal and API settings ---
+    const WORKOUT_KEY = 'pfc_workout_v1';
+    const WORKOUT_PRESETS = ['ベンチプレス','ペクトラル','ラットプルダウン','ショルダープレス','サイドレイズ','ケーブルプル','スクワット'];
+    function workoutNameKey(value) {
+      return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+    function WorkoutView({ selectedDate, onSelectDate, showToast }) {
+      const [logs, setLogs] = useState(() => {
+        try { return JSON.parse(localStorage.getItem(WORKOUT_KEY)) || {}; }
+        catch (_) { return {}; }
+      });
+      const [name, setName] = useState('');
+      const [sets, setSets] = useState([{kg:'', reps:''}]);
+      const [note, setNote] = useState('');
+      const [editing, setEditing] = useState(null);
+      const [error, setError] = useState('');
+      const days = Object.keys(logs).filter(d => Array.isArray(logs[d]) && logs[d].length).sort().reverse();
+      const entries = logs[selectedDate] || [];
+      const recent = Array.from(new Set(days.flatMap(d => logs[d].map(entry => entry.name))));
+      const suggestions = Array.from(new Set([...recent, ...WORKOUT_PRESETS])).slice(0, 10);
+      const lastDate = name.trim() ? days.find(d => d < selectedDate && logs[d].some(e => workoutNameKey(e.name) === workoutNameKey(name))) : null;
+      const lastEntries = lastDate ? logs[lastDate].filter(e => workoutNameKey(e.name) === workoutNameKey(name)) : [];
+      const lastSets = lastEntries.flatMap(e => e.sets);
+      function reset() {
+        setName(''); setSets([{kg:'', reps:''}]); setNote(''); setEditing(null); setError('');
+      }
+      function persist(next) {
+        try { localStorage.setItem(WORKOUT_KEY, JSON.stringify(next)); }
+        catch (_) { setError('端末に保存できませんでした。空き容量やブラウザの設定を確認してください。'); return false; }
+        setLogs(next); return true;
+      }
+      function save(event) {
+        event.preventDefault();
+        if (!name.trim()) { setError('種目名を入力してください。'); return; }
+        const rows = sets.filter(row => row.kg !== '' || row.reps !== '');
+        const number = val => Number(String(val).replace(',', '.'));
+        if (!rows.length || rows.some(row => row.reps === '' || !Number.isInteger(number(row.reps)) || number(row.reps) < 1 || number(row.reps) > 999 || !Number.isFinite(number(row.kg)) || number(row.kg) < 0 || number(row.kg) > 9999)) {
+          setError('各セットの回数は1〜999の整数、重量は0以上で入力してください。自重なら重量は空欄でOKです。'); return;
+        }
+        const item = {id: editing || ('workout_' + Date.now() + '_' + Math.random().toString(36).slice(2)), name:name.trim(), sets:rows.map(r => ({kg:r.kg === '' ? null : number(r.kg), reps:number(r.reps)})), note:note.trim()};
+        const list = editing ? entries.map(e => e.id === editing ? item : e) : [...entries, item];
+        if (persist({...logs, [selectedDate]:list})) { reset(); showToast('筋トレを保存しました'); }
+      }
+      function remove(id) {
+        if (!window.confirm('この種目の記録を削除しますか？')) return;
+        const next = {...logs, [selectedDate]:entries.filter(e => e.id !== id)};
+        if (!next[selectedDate].length) delete next[selectedDate];
+        if (persist(next)) { if (editing === id) reset(); showToast('筋トレ記録を削除しました'); }
+      }
+      function edit(entry) {
+        setName(entry.name); setNote(entry.note || ''); setEditing(entry.id); setError('');
+        setSets(entry.sets.map(r => ({kg:r.kg == null ? '' : String(r.kg), reps:String(r.reps)})));
+        window.scrollTo({top:0, behavior:'smooth'});
+      }
+      function setRow(index, key, value) {
+        setSets(prev => prev.map((r, i) => i === index ? {...r, [key]:value} : r));
+      }
+      const describe = row => (row.kg == null ? '自重' : row.kg + ' kg') + ' × ' + row.reps + '回';
+      const field = 'min-w-0 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base';
+      return (
+        <div className="space-y-4">
+          <form onSubmit={save} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <div>
+              <h1 className="font-bold text-lg">{editing ? '筋トレ記録を編集' : '筋トレ記録'}</h1>
+              <p className="text-xs text-slate-500">重量と回数をセットごとに記録。自重は重量を空欄に。</p>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="workout-name" className="block text-xs font-bold text-slate-700">種目</label>
+              <input id="workout-name" className={field} value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="例：ベンチプレス" />
+              <div className="flex flex-wrap gap-1.5">
+                {suggestions.map(exercise => <button key={exercise} type="button" onClick={() => setName(exercise)} className="rounded-full bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700">{exercise}</button>)}
+              </div>
+            </div>
+            {lastDate && <div className="p-3 rounded-xl bg-blue-50 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-blue-900">前回：{lastDate}</p>
+                <button type="button" onClick={() => setSets(lastSets.map(row => ({kg:row.kg == null ? '' : String(row.kg), reps:String(row.reps)})))} className="text-xs font-semibold text-blue-700 px-2 py-1">前回セットをコピー</button>
+              </div>
+              <p className="text-xs text-blue-900">{lastSets.map(describe).join(' / ')}</p>
+            </div>}
+            <div className="space-y-2">
+              {sets.map((row, i) => <div key={i} className="grid grid-cols-[1.65rem_minmax(0,1fr)_minmax(0,1fr)_1.8rem] items-center gap-2">
+                <span className="text-xs font-bold text-slate-500">{i+1}</span>
+                <input className={field} aria-label={(i+1)+'セット目の重量（kg）'} inputMode="decimal" placeholder="重量 kg" value={row.kg} onChange={e => setRow(i,'kg',e.target.value)} />
+                <input className={field} aria-label={(i+1)+'セット目の回数'} inputMode="numeric" placeholder="回数" value={row.reps} onChange={e => setRow(i,'reps',e.target.value)} />
+                <button type="button" aria-label={(i+1)+'セット目を削除'} disabled={sets.length===1} onClick={() => setSets(prev => prev.filter((_,n) => n!==i))} className="text-slate-500 disabled:opacity-30 px-1 py-2">×</button>
+              </div>)}
+              <button type="button" onClick={() => setSets(prev => [...prev,{kg:prev[prev.length-1].kg,reps:''}])} className="text-sm font-semibold text-blue-700 py-2">＋ セット追加</button>
+            </div>
+            <label className="block space-y-1 text-xs font-bold text-slate-700">
+              <span>メモ（任意）</span><input className={field} maxLength={160} placeholder="例：次回は75 kgから" value={note} onChange={e => setNote(e.target.value)} />
+            </label>
+            {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+            <div className="flex gap-2">
+              <button type="submit" className="flex-1 rounded-xl bg-blue-600 py-3 text-sm text-white font-bold">{editing ? '変更を保存' : '種目を保存'}</button>
+              {editing && <button type="button" onClick={reset} className="rounded-xl bg-slate-100 p-3 text-sm">キャンセル</button>}
+            </div>
+          </form>
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <h2 className="font-bold text-sm">この日の記録</h2>
+            {!entries.length && <p className="text-xs text-slate-500">まだ記録はありません。</p>}
+            {entries.map(entry => <div key={entry.id} className="rounded-xl border border-slate-200 p-3 space-y-1">
+              <div className="flex justify-between gap-2 items-center">
+                <strong className="text-sm break-all">{entry.name}</strong>
+                <div className="flex gap-2 shrink-0">
+                  <button type="button" onClick={() => edit(entry)} className="text-xs text-blue-700 p-1.5">編集</button>
+                  <button type="button" onClick={() => remove(entry.id)} className="text-xs text-slate-500 p-1.5">削除</button>
+                </div>
+              </div>
+              <p className="text-xs text-slate-700">{entry.sets.map(describe).join(' / ')}</p>
+              {entry.note && <p className="text-xs text-slate-500 break-all">{entry.note}</p>}
+            </div>)}
+          </section>
+          {!!days.length && <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+            <h2 className="font-bold text-sm">最近の筋トレ日</h2>
+            <div className="flex flex-wrap gap-2">{days.slice(0,12).map(date => <button key={date} type="button" aria-pressed={date===selectedDate} onClick={() => onSelectDate(date)} className={date===selectedDate ? 'rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-bold text-blue-700' : 'rounded-lg bg-slate-100 px-2.5 py-2 text-xs text-slate-700'}>{date}</button>)}</div>
+          </section>}
+          <p className="px-1 text-xs text-slate-500">筋トレ記録はこのブラウザ内に保存されます。別端末とは同期せず、食事のバックアップには含まれません。</p>
         </div>
       );
     }
