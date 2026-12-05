@@ -790,7 +790,7 @@
     // =========================================================================
     // --- Strength log: kept separately from meal and API settings ---
     const WORKOUT_KEY = 'pfc_workout_v1';
-    const WORKOUT_GROUPS = [["胸",["ベンチプレス","ケーブルフライ","ペクトラルフライ","チェストプレス"]],["背中",["ラットプルダウン","プルダウン","プーリー","ワンハンドダンベルロウ"]],["肩",["ダンベルショルダープレス","サイドレイズ","フェイスプル","マシンショルダープレス"]],["腹筋・ウエスト",["ロータリートーソ","サイドプランク"]]];
+    const WORKOUT_GROUPS = [["背中",["ラットプルダウン","プルダウン","プーリー","ワンハンドダンベルロウ"]],["胸",["ベンチプレス","ケーブルフライ","ペクトラルフライ","チェストプレス"]],["肩",["ダンベルショルダープレス","サイドレイズ","フェイスプル","マシンショルダープレス"]],["腹筋・ウエスト",["ロータリートーソ","サイドプランク"]]];
     const WORKOUT_PRESET_KEYS = new Set(WORKOUT_GROUPS.flatMap(([, exercises]) => exercises.map(workoutNameKey)));
     function workoutNameKey(value) {
       return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -801,6 +801,8 @@
         catch (_) { return {}; }
       });
       const [name, setName] = useState('');
+      const [workoutPart, setWorkoutPart] = useState('');
+      const visibleExercises = WORKOUT_GROUPS.find(([part]) => part === workoutPart)?.[1] || [];
       const [sets, setSets] = useState([{kg:'', reps:''}]);
       const [note, setNote] = useState('');
       const [editing, setEditing] = useState(null);
@@ -863,12 +865,18 @@
               <label htmlFor="workout-name" className="block text-xs font-bold text-slate-700">種目</label>
               <input id="workout-name" className={field} value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="例：ベンチプレス" />
               <div className="space-y-2.5 pt-1">
-                {WORKOUT_GROUPS.map(([part, exercises]) => (
-                  <section key={part} aria-label={part} className="space-y-1.5">
-                    <h2 className="text-xs font-bold text-slate-600">{part}</h2>
-                    <div className="grid grid-cols-2 gap-1.5">{exercises.map(exerciseButton)}</div>
+                <div role="group" aria-label="部位を選ぶ" className="grid grid-cols-2 gap-1.5">
+                  {WORKOUT_GROUPS.map(([part]) => (
+                    <button key={part} type="button" aria-pressed={workoutPart === part} onClick={() => setWorkoutPart(part)}
+                      className={'min-h-11 rounded-lg px-2 py-2 text-sm font-bold ' + (workoutPart === part ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>{part}</button>
+                  ))}
+                </div>
+                {workoutPart ? (
+                  <section aria-label={workoutPart + 'の種目'} className="space-y-1.5">
+                    <h2 className="text-xs font-bold text-slate-600">{workoutPart}の種目</h2>
+                    <div className="grid grid-cols-2 gap-1.5">{visibleExercises.map(exerciseButton)}</div>
                   </section>
-                ))}
+                ) : <p className="text-xs text-slate-500">部位を選ぶと、その部位の種目が表示されます。</p>}
                 {!!customRecent.length && <section aria-label="最近使った他の種目" className="space-y-1.5">
                   <h2 className="text-xs font-bold text-slate-600">最近使った他の種目</h2>
                   <div className="grid grid-cols-2 gap-1.5">{customRecent.map(exerciseButton)}</div>
