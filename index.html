@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="your health" />
   <meta name="theme-color" content="#efeeeb" />
   <meta name="waka-design" content="stone-20261206" />
+  <meta name="meal-storage-version" content="nutrition-only-v1" />
   <title>your health｜食事・筋トレ記録</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { theme: { extend: { colors: {"slate": {"50": "#f6f5f2", "100": "#eeede8", "200": "#e0ded7", "300": "#c9c6be", "400": "#6f6e67", "500": "#62615b", "600": "#53524c", "700": "#44433d", "800": "#353531", "900": "#252623", "950": "#1d1f1c"}, "blue": {"50": "#edf0e9", "100": "#e7ebe1", "200": "#d8dfd1", "300": "#bac6b2", "400": "#859781", "500": "#687f65", "600": "#4d614c", "700": "#405340", "800": "#364637", "900": "#2b382b", "950": "#242d25"}, "indigo": {"50": "#eeece8", "100": "#e5e1da", "200": "#d9d2c7", "300": "#c4baa9", "400": "#a3937d", "500": "#86775f", "600": "#6f6350", "700": "#5a503f", "800": "#4b4438", "900": "#403a31", "950": "#333028"}} } } };</script>
@@ -601,6 +602,44 @@
     }
 
     // --- Main App Component ---
+    function compactMeal(item, id = item.id) {
+      const num = val => Number.isFinite(Number(val)) ? Number(val) : 0;
+      return { id, kcal: Math.round(num(item.kcal)), p: round1(num(item.p)),
+        f: round1(num(item.f)), c: round1(num(item.c)) };
+    }
+    function compactMealLogs(logs) {
+      return Object.fromEntries(Object.entries(logs || {}).filter(([date, rows]) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(rows)).map(([date, rows]) =>
+        [date, rows.filter(row => row && typeof row === 'object')
+          .map((row, i) => compactMeal(row, row.id || date + '_' + i))]));
+    }
+    function openMealArchive() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open('your-health-legacy-meals', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('backups');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('Backup unavailable'));
+      });
+    }
+    async function archiveLegacyMeals(raw) {
+      if (!raw || JSON.stringify(compactMealLogs(JSON.parse(raw))) === raw) return;
+      const db = await openMealArchive();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('backups', 'readwrite');
+          const store = tx.objectStore('backups');
+          const req = store.get('originalMealLogs');
+          req.onsuccess = () => {
+            if (req.result === undefined) store.add(raw, 'originalMealLogs');
+            else if (req.result !== raw) store.put(raw, 'legacy-' + Date.now());
+          };
+          tx.oncomplete = resolve;
+          tx.onabort = () => reject(tx.error);
+          tx.onerror = () => reject(tx.error);
+        });
+      } finally { db.close(); }
+    }
     function App() {
       const [locale, setLocale] = useState(readWakaLocale);
       wakaLocale = locale;
@@ -633,7 +672,7 @@
       const [logsByDate, setLogsByDate] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEYS.LOGS);
-          return saved ? JSON.parse(saved) : {};
+          return saved ? compactMealLogs(JSON.parse(saved)) : {};
         } catch { return {}; }
       });
 
@@ -657,13 +696,30 @@
       // Persist changes automatically
       useEffect(() => { localStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(goals)); }, [goals]);
       useEffect(() => { localStorage.setItem(STORAGE_KEYS.MASTER, JSON.stringify(masterFoods)); }, [masterFoods]);
-      useEffect(() => {
+      const mealWrite = useRef(false);
+      const lastMeals = useRef(logsByDate);
+      async function writeMeals(change) {
+        if (mealWrite.current) return false;
+        mealWrite.current = true;
         try {
-          localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(logsByDate));
-        } catch (e) {
-          showToast(tr("保存容量の上限に近づいています。古い写真の削除やバックアップをお勧めします。"));
-        }
-      }, [logsByDate]);
+          const raw = localStorage.getItem(STORAGE_KEYS.LOGS);
+          if (JSON.stringify(raw ? compactMealLogs(JSON.parse(raw)) : {}) !== JSON.stringify(lastMeals.current)) {
+            throw new Error('Another tab changed the meal records');
+          }
+          const next = compactMealLogs(change(lastMeals.current));
+          await archiveLegacyMeals(raw);
+          if (localStorage.getItem(STORAGE_KEYS.LOGS) !== raw) throw new Error('Meal records changed');
+          localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(next));
+          lastMeals.current = next;
+          setLogsByDate(next);
+          return true;
+        } catch {
+          showToast(phrase('食事の保存に失敗しました。画面を閉じず、入力を控えてください。',
+            'Meal not saved. Keep this page open and note your input.',
+            '未能保存饮食记录。请保持页面打开并备份输入。'));
+          return false;
+        } finally { mealWrite.current = false; }
+      }
       useEffect(() => { localStorage.setItem(STORAGE_KEYS.WEIGHTS, JSON.stringify(weightsByDate)); }, [weightsByDate]);
       useEffect(() => { localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(favorites)); }, [favorites]);
       useEffect(() => { localStorage.setItem(STORAGE_KEYS.API_KEY, apiKey); }, [apiKey]);
@@ -687,97 +743,45 @@
         );
       }, [dayEntries]);
 
-      // Apply confirmed items (supports both add & modify)
-      function handleCommitEntries(newItems, photoThumb = null) {
-        setLogsByDate(prev => {
-          const current = [...(prev[selectedDate] || [])];
-          newItems.forEach(item => {
-            if (item.action === 'modify') {
-              // Find the most recent matching item in current day's log and replace without double counting
-              let targetIdx = -1;
-              for (let i = current.length - 1; i >= 0; i--) {
-                if ((item.masterId && current[i].masterId === item.masterId) || current[i].name === item.name) {
-                  targetIdx = i;
-                  break;
-                }
-              }
-              const updatedRecord = {
-                id: targetIdx >= 0 ? current[targetIdx].id : 'entry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                masterId: item.masterId || null,
-                name: item.name,
-                amount: Number(item.amount),
-                unit: item.unit,
-                kcal: Math.round(Number(item.kcal)),
-                p: round1(Number(item.p)),
-                f: round1(Number(item.f)),
-                c: round1(Number(item.c)),
-                isEstimated: Boolean(item.isEstimated),
-                photo: photoThumb || (targetIdx >= 0 ? current[targetIdx].photo : null),
-                createdAt: new Date().toISOString()
-              };
-              if (targetIdx >= 0) {
-                current[targetIdx] = updatedRecord;
-              } else {
-                current.push(updatedRecord);
-              }
-            } else {
-              current.push({
-                id: 'entry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                masterId: item.masterId || null,
-                name: item.name,
-                amount: Number(item.amount),
-                unit: item.unit,
-                kcal: Math.round(Number(item.kcal)),
-                p: round1(Number(item.p)),
-                f: round1(Number(item.f)),
-                c: round1(Number(item.c)),
-                isEstimated: Boolean(item.isEstimated),
-                photo: photoThumb || null,
-                createdAt: new Date().toISOString()
-              });
-            }
-          });
-          return { ...prev, [selectedDate]: current };
-        });
-        showToast(`${newItems.length}件の食事を記録しました`);
-        setActiveTab('home');
-      }
-
-      function handleUpdateEntry(entryId, updatedFields) {
-        setLogsByDate(prev => {
-          const current = (prev[selectedDate] || []).map(item =>
-            item.id === entryId ? { ...item, ...updatedFields } : item
-          );
-          return { ...prev, [selectedDate]: current };
-        });
-        showToast(tr("記録を更新しました"));
-      }
-
-      function handleDeleteEntry(entryId) {
-        setLogsByDate(prev => {
-          const current = (prev[selectedDate] || []).filter(item => item.id !== entryId);
-          return { ...prev, [selectedDate]: current };
-        });
-        showToast(tr("項目を削除しました"));
-      }
-
-      function handleCopyDateToSelected(sourceDate) {
-        const sourceItems = logsByDate[sourceDate] || [];
-        if (sourceItems.length === 0) {
-          showToast(tr("コピー元の食事記録がありません"));
-          return;
+      const newMealId = () => 'entry_' + (globalThis.crypto?.randomUUID?.() || Date.now() + '_' + Math.random());
+      async function handleCommitEntries(items) {
+        if (!items.length) return false;
+        if (items.some(item => item.action === 'modify')) {
+          showToast(phrase('保存済みの数値はホームの「編集」から変えてください。',
+            'Use Edit on the dashboard to change a saved entry.',
+            '请在首页通过编辑修改已保存记录。'));
+          return false;
         }
-        const cloned = sourceItems.map(it => ({
-          ...it,
-          id: 'entry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          createdAt: new Date().toISOString()
+        const totals = items.reduce((a, item) => {
+          const row = compactMeal(item);
+          return { kcal: a.kcal + row.kcal, p: round1(a.p + row.p), f: round1(a.f + row.f), c: round1(a.c + row.c) };
+        }, {kcal: 0, p: 0, f: 0, c: 0});
+        const saved = await writeMeals(prev => ({
+          ...prev, [selectedDate]: [...(prev[selectedDate] || []), compactMeal(totals, newMealId())]
         }));
-        setLogsByDate(prev => ({
-          ...prev,
-          [selectedDate]: [...(prev[selectedDate] || []), ...cloned]
+        if (saved) {
+          showToast(phrase('カロリーとPFCを保存しました', 'Calories and macros saved', '已保存热量和三大营养素'));
+          setActiveTab('home');
+        }
+        return saved;
+      }
+      async function handleUpdateEntry(id, fields) {
+        const saved = await writeMeals(prev => ({
+          ...prev, [selectedDate]: (prev[selectedDate] || []).map(item => item.id === id ? {...item, ...fields} : item)
         }));
-        showToast(`${sourceItems.length}品をコピーしました`);
-        setActiveTab('home');
+        if (saved) showToast(tr("記録を更新しました"));
+        return saved;
+      }
+      async function handleDeleteEntry(id) {
+        if (await writeMeals(prev => ({
+          ...prev, [selectedDate]: (prev[selectedDate] || []).filter(item => item.id !== id)
+        }))) showToast(tr("項目を削除しました"));
+      }
+      async function handleCopyDateToSelected(sourceDate) {
+        if (sourceDate === selectedDate || !logsByDate[sourceDate]?.length) return;
+        if (await writeMeals(prev => ({
+          ...prev, [selectedDate]: [...(prev[selectedDate] || []), ...prev[sourceDate].map(item => compactMeal(item, newMealId()))]
+        }))) setActiveTab('home');
       }
 
       return (
@@ -903,10 +907,10 @@
                 logsByDate={logsByDate}
                 weightsByDate={weightsByDate}
                 favorites={favorites}
-                onImportAll={(data) => {
+                onImportAll={async (data) => {
+                  if (data.logsByDate && !await writeMeals(() => data.logsByDate)) return;
                   if (data.goals) setGoals(data.goals);
                   if (data.masterFoods) setMasterFoods(data.masterFoods);
-                  if (data.logsByDate) setLogsByDate(data.logsByDate);
                   if (data.weightsByDate) setWeightsByDate(data.weightsByDate);
                   if (data.favorites) setFavorites(data.favorites);
                   showToast(tr("データを復元しました"));
@@ -1294,7 +1298,6 @@
       onGoWorkout
     }) {
       const [editingEntry, setEditingEntry] = useState(null);
-      const [viewingPhoto, setViewingPhoto] = useState(null);
       const [weightInput, setWeightInput] = useState(weight ? String(weight) : '');
 
       useEffect(() => {
@@ -1400,7 +1403,7 @@
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400">
-                      <th className="py-2 pr-1">{tr("食材・量")}</th>
+                      <th className="py-2 pr-1">{phrase('記録', 'Entry', '记录')}</th>
                       <th className="py-2 px-1 text-right">kcal</th>
                       <th className="py-2 px-1 text-right">P</th>
                       <th className="py-2 px-1 text-right">F</th>
@@ -1409,32 +1412,10 @@
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {dayEntries.map(item => (
+                    {dayEntries.map((item, index) => (
                       <tr key={item.id} className="group">
                         <td className="py-2.5 pr-1">
-                          <div className="font-bold text-slate-800 leading-snug">
-                            {tr(item.name)}
-                            <span className="ml-1 font-semibold text-blue-600">
-                              {item.amount}
-                              {tr(item.unit)}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            {item.isEstimated && (
-                              <span className="text-[10px] px-1.5 py-0.2 bg-amber-50 text-amber-700 rounded border border-amber-200">
-                                {tr("推定値")}
-                              </span>
-                            )}
-                            {item.photo && (
-                              <button
-                                onClick={() => setViewingPhoto(item.photo)}
-                                className="inline-flex items-center gap-0.5 text-[10px] text-blue-600 font-semibold"
-                              >
-                                <Icon name="image" size={11} />
-                                {tr("写真")}
-                              </button>
-                            )}
-                          </div>
+                          <div className="font-bold text-slate-800">{phrase('記録', 'Entry', '记录')} {index + 1}</div>
                         </td>
                         <td className="py-2.5 px-1 text-right font-bold text-slate-900 whitespace-nowrap">
                           {item.kcal}
@@ -1527,77 +1508,6 @@
                 </div>
 
                 <div className="space-y-3 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-600 mb-1">{tr("マスター食品から変更")}</label>
-                    <select
-                      value={editingEntry.masterId || ''}
-                      onChange={(e) => {
-                        const m = masterFoods.find(f => f.id === e.target.value);
-                        if (m) {
-                          const calc = calcFromMaster(m, editingEntry.amount);
-                          setEditingEntry({
-                            ...editingEntry,
-                            masterId: m.id,
-                            name: m.name,
-                            unit: m.unit,
-                            ...calc,
-                            isEstimated: false
-                          });
-                        }
-                      }}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                    >
-                      <option value="">{tr("（自由入力・AI解析食品）")}</option>
-                      {masterFoods.map(f => (
-                        <option key={f.id} value={f.id}>
-                          {tr(f.name)}{tr("（基準")} {f.baseAmount}{f.unit}）
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2">
-                      <label className="block font-bold text-slate-600 mb-1">{tr("食品名")}</label>
-                      <input
-                        type="text"
-                        value={editingEntry.name}
-                        onChange={(e) => setEditingEntry({ ...editingEntry, name: e.target.value })}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-600 mb-1">
-                        {tr("数量 (")}{editingEntry.unit})
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        inputMode="decimal"
-                        value={editingEntry.amount}
-                        onChange={(e) => {
-                          const newAmt = parseFloat(e.target.value) || 0;
-                          const m = masterFoods.find(f => f.id === editingEntry.masterId);
-                          if (m) {
-                            const calc = calcFromMaster(m, newAmt);
-                            setEditingEntry({ ...editingEntry, amount: newAmt, ...calc, isEstimated: false });
-                          } else {
-                            const ratio = editingEntry.amount > 0 ? newAmt / editingEntry.amount : 1;
-                            setEditingEntry({
-                              ...editingEntry,
-                              amount: newAmt,
-                              kcal: Math.round(editingEntry.kcal * ratio),
-                              p: round1(editingEntry.p * ratio),
-                              f: round1(editingEntry.f * ratio),
-                              c: round1(editingEntry.c * ratio)
-                            });
-                          }
-                        }}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-right"
-                      />
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-4 gap-2">
                     {[
                       { key: 'kcal', label: 'kcal' },
@@ -1631,19 +1541,14 @@
                     {tr("キャンセル")}
                   </button>
                   <button
-                    onClick={() => {
-                      onUpdateEntry(editingEntry.id, {
-                        masterId: editingEntry.masterId,
-                        name: editingEntry.name,
-                        amount: Number(editingEntry.amount),
-                        unit: editingEntry.unit,
+                    onClick={async () => {
+                      const saved = await onUpdateEntry(editingEntry.id, {
                         kcal: Math.round(Number(editingEntry.kcal)),
                         p: round1(Number(editingEntry.p)),
                         f: round1(Number(editingEntry.f)),
-                        c: round1(Number(editingEntry.c)),
-                        isEstimated: editingEntry.isEstimated
+                        c: round1(Number(editingEntry.c))
                       });
-                      setEditingEntry(null);
+                      if (saved) setEditingEntry(null);
                     }}
                     className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-blue-600 text-white"
                   >
@@ -1654,23 +1559,6 @@
             </div>
           )}
 
-          {/* Photo Preview Modal */}
-          {viewingPhoto && (
-            <div
-              onClick={() => setViewingPhoto(null)}
-              className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-            >
-              <div className="relative max-w-sm w-full">
-                <img src={viewingPhoto} alt={tr("食事写真")} className="w-full rounded-2xl shadow-2xl" />
-                <button
-                  onClick={() => setViewingPhoto(null)}
-                  className="mt-3 w-full py-2.5 bg-white text-slate-900 rounded-xl text-xs font-bold"
-                >
-                  {tr("閉じる")}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       );
     }
@@ -1707,7 +1595,7 @@
       const [manP, setManP] = useState('');
       const [manF, setManF] = useState('');
       const [manC, setManC] = useState('');
-      const [saveFav, setSaveFav] = useState(true);
+      const [saveFav, setSaveFav] = useState(false);
       const manualKcal = Math.round(Number(manKcal) || 0);
       const manualNutrition = manualMacroValues(manualKcal, {p: manP, f: manF, c: manC}, goals);
 
@@ -2135,7 +2023,7 @@
 
               <button
                 onClick={() => {
-                  if (!manName.trim()) return;
+                  if (!manualKcal && !Number(manP) && !Number(manF) && !Number(manC)) return;
                   const newItem = {
                     tempId: 'man_' + Date.now(),
                     action: 'add',
@@ -2147,7 +2035,7 @@
                     ...manualNutrition.macros,
                     isEstimated: manualNutrition.estimated.length > 0
                   };
-                  if (saveFav) {
+                  if (saveFav && newItem.name) {
                     onAddFavorite({
                       id: 'fav_' + Date.now(),
                       name: newItem.name,
@@ -2162,7 +2050,7 @@
                   }
                   onCommitEntries([newItem]);
                 }}
-                disabled={!manName.trim()}
+                disabled={!manualKcal && !Number(manP) && !Number(manF) && !Number(manC)}
                 className="w-full py-3 rounded-xl bg-slate-900 disabled:bg-slate-300 text-white text-sm font-bold"
               >
                 {tr("食事記録に追加する")}
@@ -2358,8 +2246,8 @@
               </div>
 
               <button
-                onClick={() => {
-                  onCommitEntries(draftItems, draftPhoto);
+                onClick={async () => {
+                  if (!await onCommitEntries(draftItems)) return;
                   setDraftItems([]);
                   setDraftPhoto(null);
                   setTextInput('');
@@ -2763,6 +2651,34 @@
         showToast(tr("バックアップファイルを書き出しました"));
       }
 
+      async function exportOriginalMealLogs() {
+        try {
+          const db = await openMealArchive();
+          const archives = await new Promise((resolve, reject) => {
+            const req = db.transaction('backups').objectStore('backups').getAll();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          }).finally(() => db.close());
+          if (!archives.length) {
+            const raw = localStorage.getItem(STORAGE_KEYS.LOGS);
+            if (raw && JSON.stringify(compactMealLogs(JSON.parse(raw))) !== raw) archives.push(raw);
+          }
+          if (!archives.length) {
+            showToast(phrase('移行前の食事ログはありません', 'No archived legacy meals', '没有旧版饮食记录'));
+            return;
+          }
+          const blob = new Blob([JSON.stringify({logsByDate: JSON.parse(archives[0]), previousSnapshots: archives.slice(1).map(raw => JSON.parse(raw))})], {type: 'application/json'});
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'your-health-original-meals.json';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch {
+          showToast(phrase('旧ログを読み込めませんでした', 'Could not open the legacy meals', '无法打开旧版饮食记录'));
+        }
+      }
+
       function handleImportJSON(e) {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -2970,6 +2886,9 @@
                 className="hidden"
               />
             </div>
+            <button onClick={exportOriginalMealLogs} className="text-xs font-semibold text-blue-600">
+              {phrase('移行前の食事ログを書き出す', 'Export pre-migration meal records', '导出迁移前饮食记录')}
+            </button>
           </section>
         </div>
       );
