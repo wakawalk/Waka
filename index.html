@@ -10,6 +10,7 @@
   <meta name="waka-design" content="stone-20261206" />
   <meta name="meal-storage-version" content="nutrition-only-v1" />
   <meta name="food-match-version" content="food-choices-v1" />
+  <meta name="chart-detail-version" content="chart-detail-v1" />
   <title>your health｜食事・筋トレ記録</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { theme: { extend: { colors: {"slate": {"50": "#f6f5f2", "100": "#eeede8", "200": "#e0ded7", "300": "#c9c6be", "400": "#6f6e67", "500": "#62615b", "600": "#53524c", "700": "#44433d", "800": "#353531", "900": "#252623", "950": "#1d1f1c"}, "blue": {"50": "#edf0e9", "100": "#e7ebe1", "200": "#d8dfd1", "300": "#bac6b2", "400": "#859781", "500": "#687f65", "600": "#4d614c", "700": "#405340", "800": "#364637", "900": "#2b382b", "950": "#242d25"}, "indigo": {"50": "#eeece8", "100": "#e5e1da", "200": "#d9d2c7", "300": "#c4baa9", "400": "#a3937d", "500": "#86775f", "600": "#6f6350", "700": "#5a503f", "800": "#4b4438", "900": "#403a31", "950": "#333028"}} } } };</script>
@@ -2386,6 +2387,23 @@
     function HistoryView({ selectedDate, onSelectDate, goals, logsByDate, weightsByDate }) {
       const [rangeDays, setRangeDays] = useState(7); // 7 or 30
       const [calMonthOffset, setCalMonthOffset] = useState(0);
+      const [chartDate, setChartDate] = useState(null);
+      const chartRef = useRef(null);
+      useEffect(() => {
+        if (!chartDate) return;
+        const dismissOutside = (event) => {
+          if (!chartRef.current?.contains(event.target)) setChartDate(null);
+        };
+        const dismissOnEscape = (event) => {
+          if (event.key === 'Escape') setChartDate(null);
+        };
+        document.addEventListener('pointerdown', dismissOutside);
+        document.addEventListener('keydown', dismissOnEscape);
+        return () => {
+          document.removeEventListener('pointerdown', dismissOutside);
+          document.removeEventListener('keydown', dismissOnEscape);
+        };
+      }, [chartDate]);
 
       // Build daily stats for the past N days ending today (JST)
       const periodStats = useMemo(() => {
@@ -2449,6 +2467,12 @@
 
       const maxBarKcal = Math.max(goals.kcal * 1.25, ...periodStats.list.map(d => d.kcal), 2500);
 
+      const chartIndex = periodStats.list.findIndex(d => d.date === chartDate);
+      const chartDay = periodStats.list[chartIndex];
+      const chartAnchor = ((chartIndex + 0.5) / periodStats.list.length) * 100;
+      const shortDate = (d) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
+      const noMeals = tr("まだ食事が記録されていません");
+
       // Weight Line Points
       const weightPoints = periodStats.list.filter(d => d.weight !== null);
       const minW = weightPoints.length ? Math.min(...weightPoints.map(w => w.weight)) - 0.5 : 60;
@@ -2466,7 +2490,7 @@
               ].map(opt => (
                 <button
                   key={opt.val}
-                  onClick={() => setRangeDays(opt.val)}
+                  onClick={() => { setRangeDays(opt.val); setChartDate(null); }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                     rangeDays === opt.val ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'
                   }`}
@@ -2516,7 +2540,26 @@
               <span className="text-[10px] text-slate-400">{tr("点線 = 目標")} {goals.kcal}kcal</span>
             </div>
 
-            <div className="relative h-40 pt-4 pb-5 flex items-end gap-1 border-b border-slate-100">
+            <div ref={chartRef} className={`relative h-40 pt-4 pb-5 flex items-end border-b border-slate-100 ${rangeDays === 7 ? 'gap-1' : 'gap-px'}`}>
+              {chartDay && (
+                <div role="status" className="absolute top-0 z-10 pointer-events-none -translate-x-1/2"
+                  style={{ left: `clamp(92px, ${chartAnchor}%, calc(100% - 92px))` }}>
+                  <div className="relative w-[184px] rounded-xl bg-slate-900 text-white shadow-lg px-3 py-2 tabular-nums">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold">{shortDate(chartDay.date)}</span>
+                      {chartDay.hasRecord && <strong>{chartDay.kcal.toLocaleString()} kcal</strong>}
+                    </div>
+                    {chartDay.hasRecord ? (
+                      <div className="flex justify-between gap-1 mt-1 text-[11px] whitespace-nowrap">
+                        <span>P {chartDay.p.toLocaleString()}g</span>
+                        <span>F {chartDay.f.toLocaleString()}g</span>
+                        <span>C {chartDay.c.toLocaleString()}g</span>
+                      </div>
+                    ) : <div className="mt-1 text-[11px]">{noMeals}</div>}
+                    <div aria-hidden="true" className="absolute left-1/2 -bottom-1 h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900" />
+                  </div>
+                </div>
+              )}
               {/* Target Reference Line */}
               <div
                 className="absolute left-0 right-0 border-t border-dashed border-blue-400 pointer-events-none"
@@ -2530,8 +2573,12 @@
                 return (
                   <button
                     key={d.date}
-                    onClick={() => onSelectDate(d.date)}
-                    className="flex-1 h-full flex flex-col justify-end items-center group relative"
+                    type="button"
+                    aria-label={`${shortDate(d.date)}: ${d.hasRecord ? `${d.kcal.toLocaleString()} kcal` : noMeals}`}
+                    aria-pressed={chartDate === d.date}
+                    onClick={() => setChartDate(prev => prev === d.date ? null : d.date)}
+                    className="flex-1 min-w-0 h-full flex flex-col justify-end items-center relative focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                    style={{ backgroundColor: chartDate === d.date ? '#e7ebe1' : undefined }}
                   >
                     <div
                       className={`w-full rounded-t transition-all ${
