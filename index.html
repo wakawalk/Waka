@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#efeeeb" />
   <meta name="waka-design" content="stone-20261206" />
   <meta name="meal-storage-version" content="nutrition-only-v1" />
-  <meta name="food-match-version" content="food-choices-v1" />
+  <meta name="food-match-version" content="mext-lookup-v2" />
   <meta name="chart-detail-version" content="chart-detail-v1" />
   <title>your health｜食事・筋トレ記録</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -153,6 +153,7 @@
     })();
   </script>
 
+  <script src="./food-values-mext-20260327.js"></script>
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef } = React;
 
@@ -465,7 +466,7 @@
         if (unit === 'グラム') unit = 'g';
         if (unit === 'ミリリットル') unit = 'ml';
 
-        const match = matchFood(foodStr, masterFoods, unit);
+        const match = preferredMatch(foodStr, masterFoods, unit);
         const master = match.exact;
         if (master) {
           let finalAmount = amount;
@@ -494,7 +495,8 @@
             unit: finalUnit,
             ...nutrients,
             isEstimated: isEstimated || Boolean(master.ref),
-            note: isEstimated ? '数量未指定のため標準初期値を適用' : (master.note || '')
+            source:master.ref ? MEXT_SOURCE : '', lookupRow:master.ref ? master : null, assumeAmount: amount === null,
+            note: [isEstimated ? '数量未指定のため標準初期値を適用' : '', master.note].filter(Boolean).join(' · ')
           });
         } else {
           // Unknown food fallback (needs user or AI estimation)
@@ -578,7 +580,125 @@
       const amount = item.assumeAmount ? food.baseAmount : item.amount;
       return {...item, masterId:food.id, name:food.name, amount, unit:food.unit,
         ...calcFromMaster(food, amount), isEstimated:true, needsChoice:false, unrecognized:false,
-        note: (item.assumeAmount ? phrase('量は仮入力。', 'Default amount. ', '重量为暂定。') : '') + (food.note || '')};
+        lookupRow:food, source:food.ref ? MEXT_SOURCE : '', isEstimateOnly:false, basis:null,
+        note: [food.note, item.basisHint || (item.assumeAmount ? phrase('量は仮入力。', 'Default amount. ', '重量为暂定。') : '')].filter(Boolean).join(' · ')};
+    }
+
+    const MEXT_SOURCE = 'https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html';
+    const dbKey = v => foodKey(v).replace(/[()<>＜＞［］【】（）]/g,'')
+      .replace(/にわとり|若鶏|若どり|とり肉/g,'鶏').replace(/うし|ぎゅう/g,'牛')
+      .replace(/ぶた/g,'豚').replace(/赤身/g,'赤肉').replace(/茹で/g,'ゆで')
+      .replace(/炒め/g,'いため').replace(/胸/g,'むね').replace(/付[き]/g,'つき');
+    const FOOD_DB = (window.WAKA_MEXT_ROWS || []).map(([ref,name,kcal,p,f,c]) => ({
+      id:'mext_'+ref, ref, name, unit:'g', baseAmount:100, kcal,p,f,c,key:dbKey(name),
+      note:'文部科学省「日本食品標準成分表（八訂）増補2023年」 · '+ref
+    }));
+    const FOOD_BY_REF = new Map(FOOD_DB.map(x=>[x.ref,x]));
+    const DB_ALIASES = {
+      '01088':['ご飯','ごはん','白ご飯','白米（炊飯後）','白米（ご飯）','白米ご飯','炊いた白米','米飯','炊飯後の白米','cooked white rice'],
+      '01083':['白米（炊飯前）','生米','精白米（生）','精白米（炊飯前）','白米（生）'],
+      '11220':['鶏むね肉（皮なし・生）','鶏むね肉（生・皮なし）'],
+      '11288':['鶏むね肉（皮なし・焼き）','鶏むね肉（焼き・皮なし）'],
+      '11224':['鶏もも肉（皮なし・生）','鶏もも肉（生・皮なし）'],
+      '11225':['鶏もも肉（皮なし・焼き）','鶏もも肉（焼き・皮なし）'],
+      '12004':['生卵','鶏卵（生）'], '12005':['ゆで卵','ゆでたまご'],
+      '13003':['普通牛乳','成分無調整牛乳'], '04046':['糸引き納豆'],
+      '14001':['オリーブオイル','オリーブ油'],
+      '02017':['じゃがいも（皮なし・生）'], '02019':['じゃがいも（皮なし・ゆで）','ゆでじゃがいも'],
+      '06263':['生ブロッコリー','ブロッコリー（生）'],
+      '06264':['ゆでブロッコリー','ブロッコリー（ゆで）'],
+      '17118':['カロリーハーフマヨネーズ','マヨネーズハーフ','低カロリーマヨネーズ']
+    };
+    const dbAliases = new Map(Object.entries(DB_ALIASES).flatMap(([ref,names]) =>
+      names.map(name=>[dbKey(name), FOOD_BY_REF.get(ref)])));
+    function lookupFood(query, unit) {
+      const raw = dbKey(query);
+      if (raw.length<2 || (unit && unit !== 'g')) return {exact:null,choices:[]};
+      const exact = dbAliases.get(raw) || FOOD_DB.find(row=>row.key===raw);
+      if (exact) return {exact, choices:[]};
+      const pieces = ['和牛','輸入','赤肉','皮下脂肪なし','皮なし','皮つき','脂身つき','生','焼き','焼','ゆで','蒸し','水煮','油いため','油揚げ'];
+      // Only strip qualifiers at the boundaries; do not turn e.g. 焼きそば into そば.
+      let q=raw.replace(/調理後$/,'').replace(/調理前$/,'生');
+      const qualifiers=[];
+      let more=true;
+      while(more) {
+        more=false;
+        for(const part of pieces) {
+          if(q.length>part.length+1 && q.endsWith(part)) {
+            qualifiers.unshift(part==='焼'?'焼き':part); q=q.slice(0,-part.length); more=true; break;
+          }
+        }
+      }
+      for(const part of ['和牛','輸入']) if(q.startsWith(part)&&q.length>part.length) {qualifiers.push(part); q=q.slice(part.length);}
+      const species = foodSpecies(q);
+      let token = q;
+      if(species) token=token.replace(/^(?:牛肉?|鶏肉?|豚肉?)/,'').replace(/肉$/,'');
+      if(token.length<2 && !species) return {exact:null,choices:[]};
+      const hits=FOOD_DB.flatMap(row=>{
+        if(species && foodSpecies(row.name.replace(/^＜[^＞]+＞\s*/, ''))!==species
+          && !(species==='chicken' && row.key.includes('鶏')) 
+          && !(species==='beef' && row.key.includes('牛') && !row.key.includes('牛乳'))
+          && !(species==='pork' && row.key.includes('豚'))) return [];
+        if(!row.key.includes(token) || qualifiers.some(x=>!row.key.includes(x))) return [];
+        const parts=row.name.split(/\s+/).map(dbKey);
+        const score=(parts.includes(token)?12:0)+(row.key.startsWith(token)?4:0)-
+          (/加工|乾燥|缶詰|調味|冷凍|食品/.test(row.key)?2:0)-row.name.length/120;
+        return [{row,score}];
+      }).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.row);
+      return {exact:null,choices:hits};
+    }
+    function preferredMatch(query, masterFoods, unit) {
+      const curated = matchFood(query, masterFoods, unit);
+      const official = lookupFood(query, unit);
+      // Keep personal foods and explicitly chosen serving units. For grams, prefer confirmed reference values.
+      if (curated.exact && !INITIAL_MASTER_FOODS.some(f=>f.id===curated.exact.id) && !curated.exact.ref) return curated;
+      if (official.exact) return official;
+      if (curated.exact?.ref) return curated;
+      if (curated.choices.length && (/もも|round/.test(foodKey(query)))) return curated;
+      if (curated.exact && (unit !== 'g' || !official.choices.length)) return curated;
+      return official.choices.length ? official : curated;
+    }
+    const NUTRIENT_KEYS=['kcal','p','f','c'];
+    function validNutrients(it) {
+      return NUTRIENT_KEYS.every(k=>typeof it?.[k]==='number' && Number.isFinite(it[k]) && it[k]>=0 && it[k]<10000);
+    }
+    function resizeLine(item, amount, foods) {
+      const next = {...item,amount,assumeAmount:false};
+      const ref=item.lookupRow || [...foods,...MEAT_REFERENCES].find(x=>x.id===item.masterId);
+      if(ref) return {...next,...calcFromMaster(ref,amount)};
+      const basis=item.basis || {...Object.fromEntries(NUTRIENT_KEYS.map(k=>[k,item[k]])),amount:item.amount};
+      if(!(basis.amount>0)) return next;
+      return {...next,basis,...calcFromMaster({...basis,baseAmount:basis.amount},amount)};
+    }
+    function renameLine(item,name,amount,foods) {
+      const match = preferredMatch(name,foods,item.unit);
+      const reset = {...item,name,amount,masterId:null,lookupRow:null,source:'',basis:null,choices:match.choices,
+        needsChoice:match.choices.length>0,assumeAmount:false,kcal:0,p:0,f:0,c:0,isEstimated:true,
+        isEstimateOnly:false,unrecognized:!match.choices.length,note:''};
+      return match.exact ? applyFoodChoice(reset,match.exact) : reset;
+    }
+    function photoDraftLine(it,idx,masterFoods) {
+      const name = String(it?.name || '').trim().slice(0,140);
+      if(!name) return null;
+      const unit = ['g','ml','個','パック','人前'].includes(it.unit) ? it.unit : 'g';
+      const hasAmount = Number.isFinite(it.amount) && it.amount>0 && it.amount<=10000;
+      const amount = hasAmount ? it.amount : (unit==='g'||unit==='ml'?100:1);
+      const label = it.label === true && hasAmount && validNutrients(it);
+      const searchName = String(it.lookupName || name).trim().slice(0,100);
+      const match=label ? {} : (unit==='g' ? lookupFood(searchName,unit) : {});
+      const basisHint=label ? phrase('栄養表示を読み取り。表示単位と食べた量を確認してください。','Read from the nutrition label. Check the unit and amount eaten.','来自营养标签，请核对单位与实际食用量。') :
+        phrase('写真の量は目安です。','The amount from the photo is estimated.','照片中的重量为估算。');
+      const base={tempId:'photo_'+Date.now()+'_'+idx,action:'add',masterId:null,name,amount,unit,assumeAmount:!hasAmount,
+        isEstimated:!label, fromPhoto:true, fromLabel:label, basisHint};
+      if(match.exact) return applyFoodChoice(base,match.exact);
+      const choices=match.choices || [];
+      const hasEstimate=hasAmount && validNutrients(it) && NUTRIENT_KEYS.some(k=>it[k]>0);
+      const values=(label || (hasEstimate && !choices.length)) ? Object.fromEntries(NUTRIENT_KEYS.map(k=>[k,it[k]])) :
+        {kcal:0,p:0,f:0,c:0};
+      return {...base,...values,choices, needsChoice:choices.length>0, unrecognized:!label && !hasEstimate && !choices.length,
+        isEstimateOnly:!label && hasEstimate && !choices.length,
+        basis:{...values,amount}, note:label ? basisHint : choices.length ? basisHint :
+          phrase('食品データ未照合・AI推定。量と数値を確認してください。','No database match. Check the estimated amount and values.','未匹配食品数据库，请核对估算的重量和数值。')};
     }
 
     // --- Compress Image on iPhone Safari before API / LocalStorage ---
@@ -1658,44 +1778,15 @@
 
       const fileInputRef = useRef(null);
 
-      // Parse text input (deterministic local first, with optional Gemini fallback for unknown items)
-      async function handleAnalyzeText() {
+      function handleAnalyzeText() {
         if (!textInput.trim()) return;
         setErrorMsg('');
         setDraftPhoto(null);
-        setAiNotes('');
-
-        const localParsed = parseJapaneseMealText(textInput, masterFoods);
-        const unknown = localParsed.filter(item => item.unrecognized);
-        if (!unknown.length || !apiKey.trim()) {
-          setDraftItems(localParsed);
-          if (unknown.length) setAiNotes(tr("未登録の食品が含まれています。数値を確認・入力するか、設定画面でGemini APIキーを登録すると自動推定できます。"));
-          return;
-        }
-        setLoading(true);
-        try {
-          const prompt = `未登録の食材に対して、指定された重量での栄養値を推定してJSONのみ返す。牛・鶏・豚、部位、生・調理後、単位を変更しない。根拠がなく食品・単位を特定できないときは項目を省略する。成分表などの参考値で、実測値ではない。
-入力: ${JSON.stringify(unknown.map(({name, amount, unit, assumeAmount}, i) => ({i, name, amount, unit, assumeAmount})))}
-形式: {"items":[{"i":0,"name":"食材名","kcal":100,"p":10,"f":2,"c":0,"note":"推定の根拠"}]}`;
-          const resp = await callGeminiAPI({ apiKey, prompt });
-          const estimates = Array.isArray(resp.items) ? resp.items : [];
-          setDraftItems(localParsed.map(item => {
-            if (!item.unrecognized) return item;
-            const ai = estimates.find(x => x && x.i === unknown.indexOf(item));
-            const fields = ['kcal', 'p', 'f', 'c'];
-            const species = foodSpecies(item.name);
-            if (!ai || (species && foodSpecies(ai.name) !== species) ||
-                fields.some(key => typeof ai[key] !== 'number' || !Number.isFinite(ai[key]) || ai[key] < 0) || !ai.kcal) return item;
-            return {...item, kcal:Math.round(ai.kcal), p:round1(ai.p), f:round1(ai.f), c:round1(ai.c),
-              isEstimated:true, unrecognized:false,
-              note: phrase('AI推定。', 'AI estimate. ', 'AI 估算。') + (typeof ai.note === 'string' ? ai.note : '')};
-          }));
-        } catch (err) {
-          setDraftItems(localParsed);
-          setErrorMsg(tr("AI解析に失敗したためローカル解析結果を表示しています: ") + err.message);
-        } finally {
-          setLoading(false);
-        }
+        const parsed=parseJapaneseMealText(textInput,masterFoods);
+        setDraftItems(parsed);
+        setAiNotes(parsed.some(row=>row.unrecognized)
+          ? phrase('商品名が見つからない場合は、メーカーの栄養表示を検索するか、パッケージの表示を撮影してください。','For an unmatched product, look up the manufacturer’s nutrition label or take a photo of it.','未找到商品时，请搜索制造商营养标签或拍摄包装上的标签。')
+          : '');
       }
 
       // Photo Multimodal Analysis
@@ -1703,8 +1794,12 @@
         const file = e.target.files?.[0];
         if (!file) return;
         setErrorMsg('');
+        setDraftItems([]);
+        setDraftPhoto(null);
+        setAiNotes('');
 
         if (!apiKey.trim()) {
+          if (fileInputRef.current) fileInputRef.current.value = '';
           setErrorMsg(tr("写真解析を使うには「設定・食品」タブでGemini APIキーを設定してください。"));
           return;
         }
@@ -1714,48 +1809,14 @@
           const compressedDataUrl = await compressImageFile(file, 960, 0.78);
           setDraftPhoto(compressedDataUrl);
 
-          const prompt = `あなたは日本の食事・栄養管理専門のAIです。添付された食事または食品パッケージの写真を解析し、必ずJSONのみで返答してください。
-
-【解析ルール】
-1. 写っている料理を識別し、構成する食材（白米、主菜、副菜、サラダ、ドレッシング、タルタルソース、調理油、汁物など）に分解してください。
-2. 各食材の重量(gまたはml・個)を推定し、カロリー(kcal)・タンパク質(P)・脂質(F)・炭水化物(C)を算出してください。
-3. 食品パッケージの「栄養成分表示」が写っている場合は、一般的な推定値ではなく表示されている数値を最優先で読み取ってください（その場合 isEstimated: false）。
-4. 料理写真から正確な重量を断定せず、推定値には必ず isEstimated: true を設定し、uncertaintyNote に推定の根拠と不確実性（調理油や盛り付け量による誤差など）を簡潔に明記してください。
-
-出力JSON形式:
-{
-  "dishSummary": "料理全体の概要",
-  "uncertaintyNote": "推定の不確実性に関する注意書き",
-  "items": [
-    {
-      "name": "食材名",
-      "amount": 150,
-      "unit": "g",
-      "kcal": 252,
-      "p": 3.8,
-      "f": 0.5,
-      "c": 55.7,
-      "isEstimated": true,
-      "note": "茶碗1杯分として推定"
-    }
-  ]
-}`;
-
-          const resp = await callGeminiAPI({ apiKey, prompt, imageDataUrl: compressedDataUrl });
-          const items = (resp.items || []).map((it, idx) => ({
-            tempId: 'photo_' + Date.now() + '_' + idx,
-            action: 'add',
-            masterId: findBestMasterFood(it.name, masterFoods)?.id || null,
-            name: it.name,
-            amount: Number(it.amount) || 100,
-            unit: it.unit || 'g',
-            kcal: Math.round(Number(it.kcal) || 0),
-            p: round1(Number(it.p) || 0),
-            f: round1(Number(it.f) || 0),
-            c: round1(Number(it.c) || 0),
-            isEstimated: it.isEstimated !== false,
-            note: it.note || ''
-          }));
+          const prompt = `食品写真・日本語の栄養成分表示を読み取る。返すのはJSONのみ。
+料理写真では実際に分けられる食材に分け、可食部の調理後の量をgで控えめに推定する。lookupNameには日本語の候補名（例：白米（炊飯後）、鶏もも肉（皮なし・焼き）、ブロッコリー（ゆで））。肉の種類・部位・皮・調理法で判別できない条件は勝手に付けない。同じ料理全体とその材料を二重計上しない。調理油・ドレッシングは使われた根拠がある場合だけ分ける。kcal/P/F/Cは食品データを照合できない場合のための目安。
+栄養成分表示が読める包装写真では、品名・kcal・たんぱく質・脂質・炭水化物を表示どおり転記する。100g当たりならamount:100, unit:"g"、1個当たりならamount:1, unit:"個"、1袋ならamount:1, unit:"パック"。食べた分は推測しない。炭水化物と糖質を混同しない。基準量・4数値のどれかが読めないならlabel:false、判読不能と伝え、数値を捏造しない。
+{"dishSummary":"一言","uncertaintyNote":"量や表示の不確実性","items":[{"name":"食品名","lookupName":"成分表照合用の日本語名","amount":150,"unit":"g","kcal":234,"p":3.8,"f":0.5,"c":55.7,"label":false}]}`;
+          const resp = await callGeminiAPI({apiKey,prompt,imageDataUrl:compressedDataUrl});
+          const items = (Array.isArray(resp.items) ? resp.items : []).slice(0,25)
+            .map((it,idx)=>photoDraftLine(it,idx,masterFoods)).filter(Boolean);
+          if (!items.length) throw new Error(phrase('食品や栄養表示を読み取れませんでした。','No food or nutrition label could be read.','无法识别食品或营养标签。'));
           setDraftItems(items);
           setAiNotes(
             `${resp.dishSummary ? `【認識結果】${resp.dishSummary} ` : ''}${
@@ -1795,31 +1856,20 @@
 
         setLoading(true);
         try {
-          const prompt = `現在の食事解析リストに対して、ユーザーの修正指示を反映した最新のリストをJSONで返してください。
-現在のリスト: ${JSON.stringify(draftItems)}
-ユーザーの修正指示: 「${photoRefineText}」
-ルール:
-- 修正された項目は新しい数量に合わせてkcal, P, F, Cを再計算し、isEstimated: false にする。
-- 指示されていない項目はそのまま維持する。
-出力JSON形式:
-{"items": [{"name": "食材名", "amount": 数値, "unit": "g|個|ml|合|パック", "kcal": 数値, "p": 数値, "f": 数値, "c": 数値, "isEstimated": boolean, "note": "補足"}]}`;
-
-          const resp = await callGeminiAPI({ apiKey, prompt });
-          const updated = (resp.items || []).map((it, idx) => ({
-            tempId: 'ref_' + Date.now() + '_' + idx,
-            action: 'add',
-            masterId: findBestMasterFood(it.name, masterFoods)?.id || null,
-            name: it.name,
-            amount: Number(it.amount) || 100,
-            unit: it.unit || 'g',
-            kcal: Math.round(Number(it.kcal) || 0),
-            p: round1(Number(it.p) || 0),
-            f: round1(Number(it.f) || 0),
-            c: round1(Number(it.c) || 0),
-            isEstimated: Boolean(it.isEstimated),
-            note: it.note || ''
+          const prompt = `ユーザーの文章を、食事の修正指示として解釈する。数値の再計算はしない。明示された変更だけJSONで返す。量だけの修正は i と amount を返す。食品名も変える場合だけ name （日本語）を返す。指示が解釈できなければ changes:[]。
+現在: ${JSON.stringify(draftItems.map(({name,amount,unit},i)=>({i,name,amount,unit})))}
+入力: ${JSON.stringify(photoRefineText)}
+形式: {"changes":[{"i":0,"amount":200}]}`;
+          const resp=await callGeminiAPI({apiKey,prompt});
+          const edits=Array.isArray(resp.changes) ? resp.changes : [];
+          setDraftItems(prev => prev.map((item,i)=>{
+            const edit=edits.find(x=>x?.i===i);
+            if(!edit) return item;
+            const amount=Number.isFinite(edit.amount) && edit.amount>0 ? edit.amount : item.amount;
+            const name=typeof edit.name==='string'?edit.name.trim().slice(0,140):'';
+            if(!name || foodKey(name)===foodKey(item.name)) return resizeLine(item,amount,masterFoods);
+            return renameLine(item,name,amount,masterFoods);
           }));
-          setDraftItems(updated);
           setPhotoRefineText('');
         } catch (err) {
           setErrorMsg(tr("修正反映エラー: ") + err.message);
@@ -1898,7 +1948,7 @@
           {mode === 'text' && (
             <section className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-800">{tr("自然文・略称でまとめて入力")}</h2>
+                <h2 className="text-sm font-bold text-slate-800">{phrase("食品成分表から検索・計算","Search food nutrition data","搜索食品营养成分")}</h2>
                 <span className="text-[11px] text-slate-400">{tr("追加・変更も対応")}</span>
               </div>
 
@@ -2185,13 +2235,10 @@
                         onChange={(e) => {
                           const next = [...draftItems];
                           const name = e.target.value;
-                          const match = matchFood(name, masterFoods, item.unit);
-                          const reset = {...item, name, masterId:null, choices:match.choices, needsChoice:match.choices.length > 0,
-                            assumeAmount:false, kcal:0, p:0, f:0, c:0, isEstimated:true, unrecognized:!match.choices.length, note:''};
-                          next[idx] = match.exact ? {...applyFoodChoice(reset, match.exact), name} : reset;
+                          next[idx]=renameLine(item,name,item.amount,masterFoods);
                           setDraftItems(next);
                         }}
-                        className="font-bold text-slate-900 bg-white px-2 py-1 rounded-lg border border-slate-200 flex-1"
+                        className="min-w-0 font-bold text-slate-900 bg-white px-2 py-1 rounded-lg border border-slate-200 flex-1"
                       />
                       <div className="flex items-center gap-1">
                         <input
@@ -2202,23 +2249,7 @@
                           onChange={(e) => {
                             const newAmt = parseFloat(e.target.value) || 0;
                             const next = [...draftItems];
-                            const m = [...masterFoods, ...MEAT_REFERENCES].find(f => f.id === item.masterId);
-                            if (m) {
-                              const calc = calcFromMaster(m, newAmt);
-                              next[idx] = { ...item, amount: newAmt, assumeAmount:false, ...calc, isEstimated: item.isEstimated || Boolean(m.ref) };
-                            } else {
-                              const ratio = item.amount > 0 ? newAmt / item.amount : 1;
-                              next[idx] = {
-                                ...item,
-                                amount: newAmt,
-                                assumeAmount: false,
-                                kcal: Math.round(item.kcal * ratio),
-                                p: round1(item.p * ratio),
-                                f: round1(item.f * ratio),
-                                c: round1(item.c * ratio),
-                                isEstimated: item.isEstimated
-                              };
-                            }
+                            next[idx]=resizeLine(item,Math.max(0,newAmt),masterFoods);
                             setDraftItems(next);
                           }}
                           className="w-16 font-bold text-right bg-white px-2 py-1 rounded-lg border border-slate-200"
@@ -2233,6 +2264,12 @@
                       </div>
                     </div>
 
+                    {(item.unrecognized || item.isEstimateOnly || (item.needsChoice && !item.source)) && item.name.trim() && (
+                      <a className="inline-block text-blue-700 underline" target="_blank" rel="noopener noreferrer"
+                         href={'https://www.google.com/search?q='+encodeURIComponent(item.name.slice(0,140)+' 栄養成分表示 メーカー 公式')}>
+                        {phrase('メーカーの栄養成分表示を検索','Search for the manufacturer’s nutrition label','搜索制造商的营养标签')}
+                      </a>
+                    )}
                     {!!item.choices?.length && (
                       <fieldset className="space-y-1.5">
                         <legend className="mb-1 font-bold text-slate-700">{phrase('食品候補', 'Food matches', '食物候选')}</legend>
@@ -2264,7 +2301,9 @@
                               next[idx] = {
                                 ...item,
                                 [f.key]: parseFloat(raw) || 0,
-                                isEstimated: false
+                                isEstimated: item.isEstimated,
+                                masterId:null, lookupRow:null, basis:null, source:'',
+                                note:phrase('手入力で修正。','Edited manually.','已手动修正。')
                               };
                               setDraftItems(next);
                             }}
@@ -2275,14 +2314,14 @@
                     </div>
 
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">{item.note}</span>
+                      <span className="text-slate-600">{item.note} {item.source && <a className="underline text-blue-700" href={item.source} target="_blank" rel="noopener noreferrer">{phrase('出典','Source','来源')}</a>}</span>
                       {item.isEstimated ? (
                         <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded font-semibold">
                           {tr("推定値（確認可）")}
                         </span>
                       ) : (
                         <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded font-semibold">
-                          {tr("確定値")}
+                          {item.fromLabel ? phrase("表示読取","Label reading","标签读取") : tr("確定値")}
                         </span>
                       )}
                     </div>
