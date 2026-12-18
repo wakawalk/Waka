@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#efeeeb" />
   <meta name="waka-design" content="stone-20261206" />
   <meta name="meal-storage-version" content="nutrition-only-v1" />
+  <meta name="product-search-version" content="brand-search-v1" />
   <meta name="food-match-version" content="mext-lookup-v2" />
   <meta name="chart-detail-version" content="chart-detail-v1" />
   <title>your health｜食事・筋トレ記録</title>
@@ -699,6 +700,63 @@
         isEstimateOnly:!label && hasEstimate && !choices.length,
         basis:{...values,amount}, note:label ? basisHint : choices.length ? basisHint :
           phrase('食品データ未照合・AI推定。量と数値を確認してください。','No database match. Check the estimated amount and values.','未匹配食品数据库，请核对估算的重量和数值。')};
+    }
+
+    const PRODUCT_DATA = [
+      ['savas-cocoa','明治 ザバス MILK PROTEIN 脂肪0 ココア風味','200mL','本',103,15,0,10.8,'https://www.meiji.co.jp/sports/savas/products/muscle_sports/savas_milk_blk/cocoa/','savas ザバスココア 4902705014541 15g'],
+      ['savas-banana','明治 ザバス MILK PROTEIN 脂肪0 バナナ風味','200mL','本',103,15,0,10.8,'https://www.meiji.co.jp/sports/savas/products/muscle_sports/savas_milk_blk/banana/','savas ザバスバナナ 15g'],
+      ['cup-noodle','日清 カップヌードル','78g','食',364,10.7,15.6,45.1,'https://www.nissin.com/jp/product/items/13462/','cup noodles カップラーメン しょうゆ 醤油 49698626'],
+      ['cup-curry','日清 カップヌードル カレー','87g','食',423,9.1,20.9,49.6,'https://www.nissin.com/jp/product/items/13463/','cup noodle curry カップラーメン'],
+      ['cup-seafood','日清 カップヌードル シーフードヌードル','75g','食',338,8.9,13.9,44.3,'https://www.nissin.com/jp/product/items/13464/','cup noodle seafood カップラーメン'],
+      ['coolish','ロッテ クーリッシュ バニラ','140mL','袋',158,2.3,7.1,21.2,'https://www.lotte.co.jp/products/catalogue/ice/07/detail01.html','coolish'],
+      ['seven-tuna','セブン 銀しゃりむすび ツナマヨネーズ','','個',227,4,6.9,38,'https://www.sej.co.jp/products/a/item/043483/','セブンイレブン 7-11 おにぎり ツナマヨ'],
+      ['seven-hand-tuna','セブン 手巻おにぎり ツナマヨネーズ','','個',258,5.2,10.6,36.5,'https://www.sej.co.jp/products/a/item/040313/','セブンイレブン 7-11 ツナマヨ'],
+      ['seven-nori-tuna','セブン 味付のり ツナマヨネーズ','','個',251,5,9.9,36.3,'https://www.sej.co.jp/products/a/item/041761/','セブンイレブン 7-11 おにぎり ツナマヨ'],
+      ['seven-chicken-bar','セブンプレミアム サラダチキンバー','','本',60,12.2,1.2,0,'https://www.sej.co.jp/products/a/item/251065/','セブンイレブン 7-11'],
+      ['seven-smoked','セブンプレミアム サラダチキン スモーク','','パック',117,26,1.3,0,'https://www.sej.co.jp/products/a/item/250593','セブンイレブン 7-11'],
+      ['seven-kombu','セブン 手巻おにぎり 北海道産昆布','','個',171,3.3,0.8,38.7,'https://www.sej.co.jp/products/a/item/041907','セブンイレブン 7-11 こんぶ'],
+      ['seven-sujiko','セブン 手巻おにぎり 熟成紅すじこ醤油漬け','','個',162,4.2,1.3,33.8,'https://www.sej.co.jp/products/a/item/043345/','セブンイレブン 7-11 スジコ'],
+      ['seven-roll','セブン たんぱく質が摂れるチキンロール','','個',259,31,5.5,22.8,'https://www.sej.co.jp/products/a/item/054157/','セブンイレブン 7-11 サラダチキンロール']
+    ].map(([id,name,size,unit,kcal,p,f,c,source,aliases])=>({id:'brand_'+id,name,size,unit,kcal,p,f,c,source,aliases,baseAmount:1}));
+
+    function brandKey(x) {
+      return String(x||'').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0x60)).replace(/[\s・･\-‐–ー―−()（）]/g,'');
+    }
+    function productMatch(rows, query) {
+      const words=String(query||'').normalize('NFKC').trim().split(/[\s　]+/).map(brandKey).filter(Boolean);
+      if(!words.length || words.join('').length<2) return [];
+      return rows.map(row=>({row, name:brandKey(row.name), hay:brandKey(row.name+' '+(row.size||'')+' '+(row.aliases||''))}))
+        .filter(x=>words.every(w=>x.hay.includes(w)))
+        .sort((a,b)=>Number(b.name.includes(words.join('')))-Number(a.name.includes(words.join(''))) || a.name.length-b.name.length)
+        .map(x=>x.row).slice(0,12);
+    }
+    function fromProductSearch(obj) {
+      const doc=obj?._source || obj;
+      if(!/^[0-9]{8,14}$/.test(String(doc?.code||''))) return null;
+      const read = (tag) => {
+        const val=doc.nutriments?.[tag+'_100g'] ?? doc.nutriments?.[tag]?.['100g'];
+        if((typeof val!=='number' && typeof val!=='string') || !String(val).trim()) return NaN;
+        return Number(val);
+      };
+      const kcal=read('energy-kcal'),p=read('proteins'),f=read('fat'),c=read('carbohydrates');
+      if(![kcal,p,f,c].every(n=>Number.isFinite(n)&&n>=0) || kcal>1000 || Math.max(p,f,c)>100 || p+f+c>110) return null;
+      const label=s=>typeof s==='string'?s.trim().slice(0,140):'';
+      const name=label(doc.product_name_ja)||label(doc.product_name)||label(doc.product_name_en);
+      if(!name) return null;
+      const brands=label(doc.brands);
+      const size=label(doc.quantity), serving=size.match(/^([0-9]+(?:\.[0-9]+)?)\s*(ml|g|l|kg)$/i);
+      // OFF's index uses *_100g even for liquids. Do not automatically convert across mass and volume.
+      const isLiquid=serving && /^(?:ml|l)$/i.test(serving[2]);
+      return {id:'off_'+doc.code,name:(brands && !brandKey(name).includes(brandKey(brands)) ? brands+' ' : '')+name,
+        aliases:doc.code,size,unit:isLiquid?'ml':'g',baseAmount:100,kcal,p,f,c,community:true,
+        amountBaseUnclear:!serving,source:'https://world.openfoodfacts.org/product/'+doc.code};
+    }
+    function productLine(row) {
+      return {tempId:'product_'+Date.now()+'_'+row.id,action:'add',name:row.name,
+        amount:row.baseAmount,unit:row.unit,kcal:row.kcal,p:row.p,f:row.f,c:row.c,
+        source:row.source, lookupRow:row, isEstimated:!!row.community, fromLabel:!row.community,
+        note:row.community ? 'Open Food Facts · '+phrase('利用者登録データ。現物の表示で数値・単位を確認。','Community entry; verify values and unit on the package.','用户录入数据，请核对包装上的数值和单位。')
+          : phrase('メーカー公表値。味・サイズや現物の表示を確認。','Manufacturer data. Check the flavor, pack size and label.','厂商公布值，请核对口味、规格及包装。')};
     }
 
     // --- Compress Image on iPhone Safari before API / LocalStorage ---
@@ -1757,6 +1815,45 @@
     }) {
       const [mode, setMode] = useState('text'); // 'text' | 'photo' | 'manual'
       const [textInput, setTextInput] = useState('');
+      const [brandQuery,setBrandQuery]=useState('');
+      const [brandResults,setBrandResults]=useState({query:'',rows:[],status:''});
+      const brandRequest=useRef(null);
+      const localProducts=useMemo(()=>productMatch(PRODUCT_DATA,brandQuery),[brandQuery]);
+      const showExternal=brandResults.query===brandQuery.trim();
+      function suggestProduct(query) {
+        brandRequest.current?.abort();
+        setBrandQuery(query);
+        setBrandResults({query:'',rows:[],status:''});
+      }
+      async function searchProductOnline() {
+        const query=brandQuery.trim();
+        if(brandKey(query).length<2 || (showExternal && brandResults.status==='loading')) return;
+        brandRequest.current?.abort();
+        const controller=new AbortController();
+        brandRequest.current=controller;
+        const ms=setTimeout(()=>controller.abort(),8000);
+        setBrandResults({query,rows:[],status:'loading'});
+        try {
+          const params=new URLSearchParams({
+            q:query,langs:'ja,en',page_size:'20',fields:'code,product_name,product_name_ja,product_name_en,brands,quantity,nutriments'
+          });
+          const response=await fetch('https://search.openfoodfacts.org/search?'+params,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+          if(!response.ok) throw Error('search unavailable');
+          const data=await response.json();
+          const hits=Array.isArray(data.hits)?data.hits:(Array.isArray(data.products)?data.products:[]);
+          const rows=[...new Map(hits.map(fromProductSearch).filter(Boolean).map(p=>[p.id,p])).values()];
+          // A complete name or all input tokens must match locally; loose API matches are not shown.
+          if(brandRequest.current===controller) setBrandResults({query,rows:productMatch(rows,query).filter(p=>!p.amountBaseUnclear),status:'done'});
+        } catch (_) {
+          if(brandRequest.current===controller) setBrandResults({query,rows:[],status:'unavailable'});
+        } finally {clearTimeout(ms);}
+      }
+      function addProduct(row) {
+        setDraftPhoto(null);
+        setDraftItems(prev=>[...prev.filter(it=>!(it.unrecognized && brandKey(it.name)===brandKey(brandQuery))),productLine(row)]);
+        setAiNotes('');
+      }
+
       const [draftItems, setDraftItems] = useState([]);
       const [draftPhoto, setDraftPhoto] = useState(null);
       const [aiNotes, setAiNotes] = useState('');
@@ -1782,7 +1879,15 @@
         if (!textInput.trim()) return;
         setErrorMsg('');
         setDraftPhoto(null);
+        const whole=textInput.trim();
+        const product=productMatch(PRODUCT_DATA,whole);
+        if(product.length) {
+          suggestProduct(whole);
+          setAiNotes(phrase('下の商品候補から、味とサイズが同じものを選んでください。','Choose the matching flavor and size below.','请从下方选择口味与规格一致的商品。'));
+          return;
+        }
         const parsed=parseJapaneseMealText(textInput,masterFoods);
+        if(parsed.length && parsed.every(row=>row.unrecognized) && whole.length<=80 && !/[\n、,。]/.test(whole)) suggestProduct(whole);
         setDraftItems(parsed);
         setAiNotes(parsed.some(row=>row.unrecognized)
           ? phrase('商品名が見つからない場合は、メーカーの栄養表示を検索するか、パッケージの表示を撮影してください。','For an unmatched product, look up the manufacturer’s nutrition label or take a photo of it.','未找到商品时，请搜索制造商营养标签或拍摄包装上的标签。')
@@ -1988,6 +2093,43 @@
               </button>
             </section>
           )}
+
+          {mode==='text' && <section className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2" aria-label={phrase('商品名で探す','Find by product name','按商品名搜索')}>
+            <h2 className="text-sm font-bold">{phrase('商品名で探す','Find by product name','按商品名搜索')}</h2>
+            <form className="flex gap-2" onSubmit={e=>{e.preventDefault();searchProductOnline();}}>
+              <input type="search" maxLength={80} value={brandQuery} onChange={e=>suggestProduct(e.target.value)}
+                aria-label={phrase('商品名','Product name','商品名称')} placeholder={phrase('例：ザバス ココア、カップヌードル','e.g. SAVAS cocoa, Cup Noodles','例如：SAVAS 可可、合味道')}
+                className="min-w-0 flex-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"/>
+              <button type="submit" disabled={brandKey(brandQuery).length<2 || (showExternal && brandResults.status==='loading')}
+                className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-45">
+                {phrase('ネット検索','Search online','在线搜索')}
+              </button>
+            </form>
+            <p className="text-[11px] text-slate-500">{phrase('メーカー確認済みの商品は入力するとすぐに表示。ネット検索では商品名だけを Open Food Facts に送ります。','Verified products appear as you type. Online search sends only the product name to Open Food Facts.','输入时会显示已核实商品。在线搜索仅将商品名发送至 Open Food Facts。')}</p>
+            {showExternal && brandResults.status==='loading' && <p role="status" className="text-xs">{phrase('検索中…','Searching…','搜索中…')}</p>}
+            {(localProducts.length>0 || (showExternal && brandResults.rows.length>0)) && <ul className="space-y-1.5">
+              {[...localProducts,...(showExternal ? brandResults.rows : [])].map(row=><li key={row.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <button type="button" className="w-full text-left text-xs" onClick={()=>addProduct(row)}>
+                  <strong>{row.name}{row.size?' · '+row.size:''}</strong>
+                  <span className="block mt-0.5">{row.baseAmount}{row.unit} / {row.kcal} kcal / P {row.p} · F {row.f} · C {row.c}</span>
+                </button>
+                <a href={row.source} target="_blank" rel="noopener noreferrer" className="text-[11px] underline text-blue-700">
+                  {row.community?'Open Food Facts':phrase('メーカーの栄養表示','Manufacturer label','厂商营养标签')}
+                </a>
+              </li>)}
+            </ul>}
+            {brandKey(brandQuery).length>=2 && !localProducts.length && !(showExternal && brandResults.rows.length) && brandResults.status!=='loading' && <div className="text-xs text-slate-600">
+              <p>{showExternal && brandResults.status==='unavailable'
+                ?phrase('商品データベースに接続できませんでした。','Could not reach the product database.','无法连接商品数据库。')
+                :phrase('確認済みの候補がありません。','No verified product found.','未找到已核实商品。')}</p>
+              <a href={'https://www.google.com/search?q='+encodeURIComponent(brandQuery.trim()+' メーカー 栄養成分表示')} target="_blank" rel="noopener noreferrer" className="underline text-blue-700">
+                {phrase('メーカーの栄養表示を探す','Find the manufacturer label','查找厂商营养标签')}
+              </a>
+              <button type="button" className="ml-3 text-blue-700 underline" onClick={()=>setMode('photo')}>
+                {phrase('栄養表示の写真を使う','Use a nutrition-label photo','使用营养标签照片')}
+              </button>
+            </div>}
+          </section>}
 
           {/* MODE B: Photo Input */}
           {mode === 'photo' && (
@@ -2337,12 +2479,12 @@
                 </div>
               </div>
 
-              {draftItems.some(item => item.needsChoice || (item.unrecognized && !item.kcal && !item.p && !item.f && !item.c)) && (
+              {draftItems.some(item => item.needsChoice || (item.lookupRow?.id?.startsWith('brand_') && !(item.amount > 0)) || (item.unrecognized && !item.kcal && !item.p && !item.f && !item.c)) && (
                 <p className="text-xs text-amber-800">{phrase('候補を選ぶか、未登録の品の栄養値を入力してください。',
                   'Choose a food match or enter nutrition for unknown foods.', '请选择候选食物，或输入未知食物的营养值。')}</p>
               )}
               <button
-                disabled={draftItems.some(item => item.needsChoice || (item.unrecognized && !item.kcal && !item.p && !item.f && !item.c))}
+                disabled={draftItems.some(item => item.needsChoice || (item.lookupRow?.id?.startsWith('brand_') && !(item.amount > 0)) || (item.unrecognized && !item.kcal && !item.p && !item.f && !item.c))}
                 onClick={async () => {
                   if (!await onCommitEntries(draftItems)) return;
                   setDraftItems([]);
