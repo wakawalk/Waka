@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#efeeeb" />
   <meta name="waka-design" content="stone-20261206" />
   <meta name="meal-storage-version" content="nutrition-only-v1" />
-  <meta name="product-search-version" content="brand-search-v1" />
+  <meta name="product-search-version" content="brand-search-v2" />
   <meta name="food-match-version" content="mext-lookup-v2" />
   <meta name="chart-detail-version" content="chart-detail-v1" />
   <title>your health｜食事・筋トレ記録</title>
@@ -717,7 +717,8 @@
       ['seven-kombu','セブン 手巻おにぎり 北海道産昆布','','個',171,3.3,0.8,38.7,'https://www.sej.co.jp/products/a/item/041907','セブンイレブン 7-11 こんぶ'],
       ['seven-sujiko','セブン 手巻おにぎり 熟成紅すじこ醤油漬け','','個',162,4.2,1.3,33.8,'https://www.sej.co.jp/products/a/item/043345/','セブンイレブン 7-11 スジコ'],
       ['seven-roll','セブン たんぱく質が摂れるチキンロール','','個',259,31,5.5,22.8,'https://www.sej.co.jp/products/a/item/054157/','セブンイレブン 7-11 サラダチキンロール']
-    ].map(([id,name,size,unit,kcal,p,f,c,source,aliases])=>({id:'brand_'+id,name,size,unit,kcal,p,f,c,source,aliases,baseAmount:1}));
+      ,...[["meiji-05630","明治ホワイトチョコレート 40g","40g","枚",235.0,3.4,15.9,19.7,"https://www.meiji.co.jp/products/chocolate/05630.html","明治 meiji 4902777016832",1.0],["meiji-04500","明治ブラックチョコレート 50g","50g","枚",288.0,3.3,19.7,26.1,"https://www.meiji.co.jp/products/chocolate/04500.html","明治 meiji 4902777015927",1.0],["meiji-03975","明治ミルクチョコレート BOX (26枚)","4.65g","枚",26.0,0.35,1.71,2.48,"https://www.meiji.co.jp/products/chocolate/03975.html","明治 meiji 4902777026107",1.0],["meiji-04777","明治ミルクチョコレート 50g","50g","枚",283.0,3.8,18.4,26.7,"https://www.meiji.co.jp/products/chocolate/04777.html","明治 meiji 4902777015927",1.0],["meiji-4902777261331","明治ミルクチョコレート BOX 花より男子(26枚)","4.65g","枚",26.0,0.35,1.71,2.48,"https://www.meiji.co.jp/products/chocolate/4902777261331.html","明治 meiji 4902777261331",1.0],["meiji-03340","明治ブラックチョコレート BOX (26枚)","4.65g","枚",27.0,0.31,1.83,2.42,"https://www.meiji.co.jp/products/chocolate/03340.html","明治 meiji 4902777015927",1.0],["meiji-4902777234939","明治ハイミルク 50g","50g","枚",289.0,4.8,19.5,24.4,"https://www.meiji.co.jp/products/chocolate/4902777234939.html","明治 meiji 4902777234939",1.0],["meiji-4902777261409","明治ハイミルク BOX 花より男子(26枚)","4.65g","枚",27.0,0.45,1.81,2.27,"https://www.meiji.co.jp/products/chocolate/4902777261409.html","明治 meiji 4902777261409",1.0],["meiji-4902777250113","明治ミルクチョコレートビッグパック 152g","4.0g","枚",23.0,0.3,1.5,2.1,"https://www.meiji.co.jp/products/chocolate/4902777250113.html","明治 meiji 4902777250113",1.0],["meiji-4902777261416","明治ブラックチョコレート BOX 花より男子(26枚)","4.65g","枚",27.0,0.31,1.83,2.42,"https://www.meiji.co.jp/products/chocolate/4902777261416.html","明治 meiji 4902777261416",1.0],["meiji-07560","明治抹茶チョコレート BOX (26枚)","4.6g","枚",27.0,0.28,1.88,2.36,"https://www.meiji.co.jp/products/chocolate/07560.html","明治 meiji 4902777065649",1.0],["meiji-04840","明治ストロベリーチョコレート BOX (26枚)","4.6g","枚",27.0,0.26,1.85,2.39,"https://www.meiji.co.jp/products/chocolate/04840.html","明治 meiji 4902777026329",1.0],["meiji-4902777234946","明治ハイミルク BOX (26枚)","4.65g","枚",27.0,0.45,1.81,2.27,"https://www.meiji.co.jp/products/chocolate/4902777234946.html","明治 meiji 4902777234946",1.0],["meiji-20021","明治ミルクチョコレートミニキューブ 250g","","g",566.0,7.6,36.8,53.3,"https://www.meiji.co.jp/products/chocolate/20021.html","明治 meiji 4902777200217",100.0],["meiji-06381","明治ミルクチョコレートスティックパック 10枚","4.1g","枚",23.0,0.31,1.51,2.19,"https://www.meiji.co.jp/products/chocolate/06381.html","明治 meiji 4902777025902",1.0],["meiji-4902777237268","生のときしっとりミルク 4枚","10.8g","枚",57.0,0.8,3.6,5.4,"https://www.meiji.co.jp/products/chocolate/4902777237268.html","明治 meiji 4902777237268",1.0],["meiji-4902777136288","明治 ザ・カカオ ナッティカカオ 42g","3.5g","枚",21.0,0.3,1.5,1.6,"https://www.meiji.co.jp/products/chocolate/4902777136288.html","明治 meiji 4902777136288",1.0],["meiji-4902777242866","生のときなごり抹茶 4枚","11g","枚",59.0,0.8,3.5,5.9,"https://www.meiji.co.jp/products/chocolate/4902777242866.html","明治 meiji 4902777242866",1.0],["meiji-04825","明治ストロベリーチョコレートスティックパック 10枚","4.2g","枚",25.0,0.24,1.69,2.18,"https://www.meiji.co.jp/products/chocolate/04825.html","明治 meiji 4902777074511",1.0],["meiji-06382","明治ブラックチョコレートスティックパック 10枚","4.1g","枚",24.0,0.27,1.62,2.14,"https://www.meiji.co.jp/products/chocolate/06382.html","明治 meiji 4902777015927",1.0],["meiji-4902777124148","明治 ザ・カカオ フルーティカカオ・ラテ 42g","3.5g","枚",21.0,0.3,1.5,1.6,"https://www.meiji.co.jp/products/chocolate/4902777124148.html","明治 meiji 4902777234021",1.0],["meiji-4902777208213","明治 ザ・カカオ カカオの果汁チョコレート 44g","44g","枚",263.0,1.5,18.8,22.8,"https://www.meiji.co.jp/products/chocolate/4902777208213.html","明治 meiji 4902777208213",1.0],["meiji-4902777261256","明治 ザ・カカオ ショコラビスキュイ 32g","4g","枚",24.0,0.34,1.6,1.9,"https://www.meiji.co.jp/products/chocolate/4902777261256.html","明治 meiji 4902777261256",1.0],["meiji-4902777235288","明治 ザ・カカオ サクショコラ ナッティカカオ 40g","4.0g","枚",23.0,0.3,1.6,2.0,"https://www.meiji.co.jp/products/chocolate/4902777235288.html","明治 meiji 4902777235288",1.0],["meiji-4902777116129","明治 ザ・カカオ フローラルカカオ・ラテ 42g","3.5g","枚",21.0,0.3,1.5,1.6,"https://www.meiji.co.jp/products/chocolate/4902777116129.html","明治 meiji 4902777116129",1.0],["meiji-4902777144603","明治 ザ・カカオ フルーティカカオ 42g","3.5g","枚",21.0,0.3,1.6,1.5,"https://www.meiji.co.jp/products/chocolate/4902777144603.html","明治 meiji 4902777122168",1.0],["meiji-4902777247571","たけのこの里シンプル包装大容量パウチ 188g","","g",547.0,7.8,32.6,55.5,"https://www.meiji.co.jp/products/chocolate/4902777247571.html","明治 meiji 4902777247571",100.0],["meiji-4902777227771","チョコレート効果 カカオ72% 65g","5.0g","枚",28.0,0.5,2.0,2.2,"https://www.meiji.co.jp/products/chocolate/4902777227771.html","明治 meiji 4902777227771",1.0],["meiji-06128","チョコレート効果 カカオ95% 60g","5.0g","枚",31.0,0.7,2.6,1.4,"https://www.meiji.co.jp/products/chocolate/06128.html","明治 meiji 4902777004204",1.0],["meiji-07223","チョコレート効果 カカオ72%26枚入り 130g","5.0g","枚",28.0,0.5,2.0,2.2,"https://www.meiji.co.jp/products/chocolate/07223.html","明治 meiji 4902777021294",1.0],["meiji-07224","チョコレート効果 カカオ86%26枚入り 130g","5.0g","枚",29.0,0.7,2.3,1.8,"https://www.meiji.co.jp/products/chocolate/07224.html","明治 meiji 4902777026398",1.0],["meiji-06648","チョコレート効果 カカオ72%パウチ 40g","40g","袋",226.0,4.4,16.2,17.8,"https://www.meiji.co.jp/products/chocolate/06648.html","明治 meiji 4902777006673",1.0],["meiji-4902777205410","チョコレート効果 カカオ86% 60g","5.0g","枚",29.0,0.7,2.3,1.8,"https://www.meiji.co.jp/products/chocolate/4902777205410.html","明治 meiji 4902777205410",1.0],["meiji-07232","チョコレート効果 カカオ86%大袋 210g","5.0g","枚",29.0,0.7,2.3,1.8,"https://www.meiji.co.jp/products/chocolate/07232.html","明治 meiji 4902777026480",1.0],["meiji-06655","チョコレート効果 カカオ86%パウチ 37g","37g","袋",216.0,5.0,17.1,13.0,"https://www.meiji.co.jp/products/chocolate/06655.html","明治 meiji 4902777026473",1.0],["meiji-4902777124636","チョコレート効果カカオ72%袋 110g","5.0g","枚",28.0,0.5,2.0,2.2,"https://www.meiji.co.jp/products/chocolate/4902777124636.html","明治 meiji 4902777124636",1.0],["meiji-07230","チョコレート効果 カカオ72%大袋 225g","5.0g","枚",28.0,0.5,2.0,2.2,"https://www.meiji.co.jp/products/chocolate/07230.html","明治 meiji 4902777010113",1.0],["meiji-04248","チョコレート効果 カカオ95%大袋 180g","5.0g","枚",31.0,0.7,2.6,1.4,"https://www.meiji.co.jp/products/chocolate/04248.html","明治 meiji 4902777102115",1.0],["meiji-4902777142395","チョコレート効果 カカオ72%素焼きアーモンド袋 92g","3.7g","粒",22.0,0.5,1.7,1.3,"https://www.meiji.co.jp/products/chocolate/4902777142395.html","明治 meiji 4902777142395",1.0],["meiji-4902777137841","チョコレート効果 カカオ72%カカオクランチ袋 120g","120g","袋",624.0,10.4,36.5,68.8,"https://www.meiji.co.jp/products/chocolate/4902777137841.html","明治 meiji 4902777137841",1.0],["meiji-20970","チョコレート効果 カカオ95% 800g","5.0g","枚",31.0,0.7,2.6,1.4,"https://www.meiji.co.jp/products/chocolate/20970.html","明治 meiji 4902777057712",1.0],["meiji-20961","チョコレート効果 カカオ72% 1kg","5.0g","枚",28.0,0.5,2.0,2.2,"https://www.meiji.co.jp/products/chocolate/20961.html","明治 meiji 4902777227771",1.0],["meiji-20969","チョコレート効果 カカオ86% 940g","5.0g","枚",29.0,0.7,2.3,1.8,"https://www.meiji.co.jp/products/chocolate/20969.html","明治 meiji 4902777227771",1.0],["meiji-4902777149820","チョコレート効果 カカオ72%カカオクランチ小袋 30g","30g","袋",156.0,2.6,9.1,17.2,"https://www.meiji.co.jp/products/chocolate/4902777149820.html","明治 meiji 4902777149820",1.0],["meiji-21409","明治オリゴ糖ミルクチョコレート50大袋 200g","25g","枚",137.0,2.6,9.9,11.7,"https://www.meiji.co.jp/products/chocolate/21409.html","明治 meiji 4902777214092",5.0],["meiji-4902777122571","チョコレート効果 カカオクランチ 720g","180g","袋",954.0,14.4,59.2,98.5,"https://www.meiji.co.jp/products/chocolate/4902777122571.html","明治 meiji 4902777122571",1.0],["meiji-4902777260778","メルティーキッスプレミアムショコラ袋 124g","4.0g","粒",25.0,0.3,1.9,1.7,"https://www.meiji.co.jp/products/chocolate/4902777260778.html","明治 meiji 4902777260778",1.0],["meiji-4902777242880","カカオボーテ 60g","5g","枚",30.0,0.5,2.1,2.2,"https://www.meiji.co.jp/products/chocolate/4902777242880.html","明治 meiji 4902777242880",1.0],["meiji-4902777260754","メルティーキッスフルーティー濃いちご 53g","4.1g","粒",26.0,0.2,2.0,1.8,"https://www.meiji.co.jp/products/chocolate/4902777260754.html","明治 meiji 4902777260754",1.0],["meiji-4902777260761","メルティーキッスコク深キャラメル 53g","4.1g","粒",26.0,0.2,2.0,1.8,"https://www.meiji.co.jp/products/chocolate/4902777260761.html","明治 meiji 4902777260761",1.0],["meiji-4902777260693","メルティーキッスプレミアムショコラ 52g","4.0g","粒",25.0,0.3,1.9,1.7,"https://www.meiji.co.jp/products/chocolate/4902777260693.html","明治 meiji 4902777260693",1.0],["meiji-4902777261317","メルティーキッスふくよかな旨み抹茶 53g","4.1g","粒",26.0,0.3,2.0,1.8,"https://www.meiji.co.jp/products/chocolate/4902777261317.html","明治 meiji 4902777261317",1.0],["meiji-21342","ガルボチョコポケットパック 38g","38g","袋",222,2.7,14.6,20,"https://www.meiji.co.jp/products/chocolate/21342.html","明治 meiji 4902777006314",1],["meiji-21357","ガルボつぶ練り苺ポケットパック 37g","37g","袋",217,2.3,14.4,19.6,"https://www.meiji.co.jp/products/chocolate/21357.html","明治 meiji いちご イチゴ",1],["meiji-4902777263311","メルティーキッスキャラメルマーブル 10枚","4.1g","枚",26.0,0.2,1.9,1.9,"https://www.meiji.co.jp/products/chocolate/4902777263311.html","明治 meiji 4902777263311",1.0],["meiji-21159","ガルボつぶ練り苺パウチ 58g","58g","袋",340,3.5,22.5,30.8,"https://www.meiji.co.jp/products/chocolate/21159.html","明治 meiji いちご イチゴ",1],["meiji-4902777260679","メルティーキッスプレミアムショコラ 10枚","4.1g","枚",25.0,0.3,1.8,1.9,"https://www.meiji.co.jp/products/chocolate/4902777260679.html","明治 meiji 4902777260679",1.0],["meiji-21151","ガルボチョコパウチ 59g","59g","袋",344,4.1,22.6,31,"https://www.meiji.co.jp/products/chocolate/21151.html","明治 meiji",1],["meiji-4902777260990","メルティーキッスストロベリーマーブル 10枚","4.1g","枚",25.0,0.2,1.8,2.1,"https://www.meiji.co.jp/products/chocolate/4902777260990.html","明治 meiji 4902777260990",1.0],["meiji-4902777222585","プッカ塩ミルク 39g","39g","箱",199.0,3.5,9.7,24.6,"https://www.meiji.co.jp/products/chocolate/4902777222585.html","明治 meiji 4902777222585",1.0],["meiji-05079","アポロ 46g","46g","箱",261.0,2.7,16.1,26.5,"https://www.meiji.co.jp/products/chocolate/05079.html","明治 meiji 4902777126845",1.0],["meiji-20880","プッカチョコレート 39g","39g","箱",202.0,3.4,10.1,24.5,"https://www.meiji.co.jp/products/chocolate/20880.html","明治 meiji 4902777208800",1.0],["meiji-4902777261584","アポロ袋 12袋","8.4g","袋",48.0,0.5,2.9,4.8,"https://www.meiji.co.jp/products/chocolate/4902777261584.html","明治 meiji 4902777261584",1.0],["meiji-4902777245287","アグロフォレストリーミルクチョコレート 40g","4.5g","枚",27.0,0.4,1.8,2.2,"https://www.meiji.co.jp/products/chocolate/4902777245287.html","明治 meiji 4902777245287",1.0],["meiji-21358","ガルボほろにがブラックポケットパック 38g","38g","袋",223,2.8,14.9,19.5,"https://www.meiji.co.jp/products/chocolate/21358.html","明治 meiji ビター",1],["meiji-4902777261096","ガルボプリン味ポケットパック 38g","38g","袋",225.0,2.4,15.2,19.7,"https://www.meiji.co.jp/products/chocolate/4902777261096.html","明治 meiji 4902777261096",1.0],["meiji-19730","マーブルパウチ 39g","39g","袋",196.0,2.2,9.0,26.5,"https://www.meiji.co.jp/products/chocolate/19730.html","明治 meiji 4902777197302",1.0],["meiji-20664","アポロシンプル包装大容量パウチ 226g","","g",567.0,5.8,34.9,57.5,"https://www.meiji.co.jp/products/chocolate/20664.html","明治 meiji 4902777206646",100.0],["meiji-06409","マーブル 32g","32g","本",161.0,1.8,7.4,21.8,"https://www.meiji.co.jp/products/chocolate/06409.html","明治 meiji 0000045173646",1.0],["meiji-4902777244099","富士山アポロ濃いいちご 144g","6g","粒",36.0,0.3,2.5,3.1,"https://www.meiji.co.jp/products/chocolate/4902777244099.html","明治 meiji 4902777244099",1.0],["meiji-4902777244846","富士山アポロ抹茶 144g","6g","粒",36.0,0.3,2.4,3.2,"https://www.meiji.co.jp/products/chocolate/4902777244846.html","明治 meiji 4902777244846",1.0],["meiji-4902777261911","アポロマイスタイル 41g","41g","袋",244.0,2.4,16.6,21.1,"https://www.meiji.co.jp/products/chocolate/4902777261911.html","明治 meiji 4902777261911",1.0],["meiji-04892","バナナチョコ 37g","37g","箱",184.0,2.1,8.2,25.5,"https://www.meiji.co.jp/products/chocolate/04892.html","明治 meiji 4902777000732",1.0],["meiji-15350","コーヒービートパウチ 39g","39g","袋",199.0,2.2,9.4,26.5,"https://www.meiji.co.jp/products/chocolate/15350.html","明治 meiji 4902777153506",1.0],["meiji-1101175","チョコレート効果カカオ72%袋(宅配専用) 175g","5.0g","枚",28.0,0.5,2.0,2.2,"https://www.meiji.co.jp/products/chocolate/1101175.html","明治 meiji ",1.0],["meiji-05591","コーヒービート 32g","32g","本",163.0,1.8,7.7,21.7,"https://www.meiji.co.jp/products/chocolate/05591.html","明治 meiji 4902777126845",1.0],["meiji-4902777257136","濃密果しゃりしゃり林檎 32g","3.2g","粒",19.0,0.1,1.2,1.9,"https://www.meiji.co.jp/products/chocolate/4902777257136.html","明治 meiji 4902777257136",1.0],["meiji-21797","濃いちょこれえと抹茶チョコサンド 6枚","32g","袋",168.0,2.0,8.7,20.3,"https://www.meiji.co.jp/products/chocolate/21797.html","明治 meiji 4902777217970",1.0],["meiji-22058","濃いちょこれえといちごチョコサンド 6枚","32g","袋",168.0,1.9,8.8,20.3,"https://www.meiji.co.jp/products/chocolate/22058.html","明治 meiji 4902777220581",1.0],["meiji-4902777351995","ザバス BIOPRO ホエイプロテイン100 ヨーグルト風味 トライアルタイプ 10.5g","10.5g","袋",42.0,7.5,0.7,1.5,"https://www.meiji.co.jp/products/sports/4902777351995.html","明治 meiji 4902777351995",1.0],["meiji-4902777300269","ザバス ホエイプロテイン100 リッチショコラ味 トライアルタイプ 10.5g","10.5g","袋",41.0,7.3,0.8,1.4,"https://www.meiji.co.jp/products/sports/4902777300269.html","明治 meiji 4902777300269",1.0],["meiji-4902777311173","ザバス アクア ホエイプロテイン100 グレープフルーツ風味 トライアルタイプ 10.5g","10.5g","袋",39.0,7.5,0.08,2.2,"https://www.meiji.co.jp/products/sports/4902777311173.html","明治 meiji 4902777311173",1.0],["meiji-4902705131972","(ザバス)ジュニアPROTEIN 脂肪0 チョコバナナ風味 200ml","200ml","本",96.0,12.0,0.0,12.0,"https://www.meiji.co.jp/products/sports/4902705131972.html","明治 meiji 4902705131972",1.0],["meiji-4902705001879","(ザバス)MILK PROTEIN 脂肪0 ヨーグルト風味 430ml","430ml","本",96.0,15.0,0.0,10.0,"https://www.meiji.co.jp/products/sports/4902705001879.html","明治 meiji 4902705030633",1.0],["meiji-4902705128804","(ザバス)MILK PROTEIN 脂肪0 カフェラテ味 430ml","430ml","本",193.0,30.0,0.0,18.5,"https://www.meiji.co.jp/products/sports/4902705128804.html","明治 meiji 4902705128804",1.0],["meiji-4902705133051","(ザバス)MILK PROTEIN 脂肪0 フルーツミックス風味 430ml","430ml","本",135.0,20.0,0.0,15.8,"https://www.meiji.co.jp/products/sports/4902705133051.html","明治 meiji 4902705133051",1.0],["meiji-4902705133068","(ザバス)WHEY PROTEIN レモネード風味 430ml","430ml","本",103.0,20.0,0.0,5.7,"https://www.meiji.co.jp/products/sports/4902705133068.html","明治 meiji 4902705133068",1.0],["meiji-4902777303741","ザバス プロ リカバリープロテインゼリー 180g","180g","袋",170.0,10.0,0.9,30.9,"https://www.meiji.co.jp/products/sports/4902777303741.html","明治 meiji 4902777303741",1.0],["meiji-4902705014558","(ザバス)MILK PROTEIN 脂肪0 バニラ風味 200ml","200ml","本",103.0,15.0,0.0,10.8,"https://www.meiji.co.jp/products/sports/4902705014558.html","明治 meiji 4902705014558",1.0],["meiji-4902705098633","(ザバス)MILK PROTEIN 脂肪0 ココア味 430ml","430ml","本",191.0,30.0,0.0,18.1,"https://www.meiji.co.jp/products/sports/4902705098633.html","明治 meiji 4902705098633",1.0],["meiji-4902705014541","(ザバス)MILK PROTEIN 脂肪0 ココア風味 200ml","200ml","本",103.0,15.0,0.0,10.8,"https://www.meiji.co.jp/products/sports/4902705014541.html","明治 meiji 4902705014541",1.0],["meiji-4902705018099","(ザバス)MILK PROTEIN 脂肪0 バナナ風味 200ml","200ml","本",103.0,15.0,0.0,10.8,"https://www.meiji.co.jp/products/sports/4902705018099.html","明治 meiji 4902705018099",1.0],["meiji-4902705127555","(ザバス)MILK PROTEIN 脂肪0 イチゴ風味 200ml","200ml","本",102.0,15.0,0.0,10.7,"https://www.meiji.co.jp/products/sports/4902705127555.html","明治 meiji 4902705127555",1.0],["meiji-4902705033863","(ザバス)MILK PROTEIN 脂肪0 ミルク風味 200ml","200ml","本",102.0,15.0,0.0,10.6,"https://www.meiji.co.jp/products/sports/4902705033863.html","明治 meiji 4902705033863",1.0],["meiji-4902705128842","(ザバス)MILK PROTEIN 脂肪0 ビターショコラ風味 200ml","200ml","本",105.0,15.0,0.0,11.3,"https://www.meiji.co.jp/products/sports/4902705128842.html","明治 meiji 4902705128842",1.0],["meiji-4902705099531","(ザバス)MILK PROTEIN +Yellow Vegetable 200ml","200ml","本",102.0,15.0,0.0,11.7,"https://www.meiji.co.jp/products/sports/4902705099531.html","明治 meiji 4902705099531",1.0],["meiji-4902705131682","ザバス MILK PROTEIN のむヨーグルト 脂肪0 キウイ風味 250g","250g","本",140.0,20.0,0.0,15.4,"https://www.meiji.co.jp/products/sports/4902705131682.html","明治 meiji 4902705131682",1.0],["meiji-4902705095465","(ザバス)MILK PROTEIN 脂肪0 キャラメル風味 200ml","200ml","本",107.0,20.0,0.0,6.8,"https://www.meiji.co.jp/products/sports/4902705095465.html","明治 meiji 4902705095465",1.0],["meiji-4902705128538","(ザバス)MILK PROTEIN 脂肪0 アーモンド風味 200ml","200ml","本",108.0,20.0,0.0,7.1,"https://www.meiji.co.jp/products/sports/4902705128538.html","明治 meiji 4902705128538",1.0],["meiji-07067","きのこの山 74g","74g","箱",423,6.3,26.7,39.4,"https://www.meiji.co.jp/products/chocolate/07067.html","明治 meiji",1],["meiji-4902777237596","きのこの山 66g","66g","箱",378,5.6,23.8,35.2,"https://www.meiji.co.jp/products/chocolate/4902777237596.html","明治 meiji 4902777237596",1],["meiji-07068","たけのこの里 70g","70g","箱",383,5.5,22.8,38.9,"https://www.meiji.co.jp/products/chocolate/07068.html","明治 meiji",1],["calbee-usushio55","カルビー ポテトチップス うすしお味","55g","袋",308,2.8,19.8,29.7,"https://www.calbee.co.jp/products/detail/?p=20220909090902","ポテチ カルビー 薄塩 うす塩",1]]
+    ].map(([id,name,size,unit,kcal,p,f,c,source,aliases,baseAmount=1])=>({id:'brand_'+id,name,size,unit,kcal,p,f,c,source,aliases,baseAmount}));
 
     function brandKey(x) {
       return String(x||'').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0x60)).replace(/[\s・･\-‐–ー―−()（）]/g,'');
@@ -730,9 +731,21 @@
         .sort((a,b)=>Number(b.name.includes(words.join('')))-Number(a.name.includes(words.join(''))) || a.name.length-b.name.length)
         .map(x=>x.row).slice(0,12);
     }
+    const OFF_SOURCE='https://world.openfoodfacts.org';
+    const OFF_FIELDS='code,product_name,product_name_ja,product_name_en,brands,quantity,nutriments';
+    function offIdentity(obj) {
+      const doc=obj?._source || obj;
+      const safe=x=>typeof x==='string'?x.trim().slice(0,140):'';
+      const code=String(doc?.code||'');
+      const name=safe(doc?.product_name_ja)||safe(doc?.product_name)||safe(doc?.product_name_en);
+      const brands=safe(doc?.brands);
+      if(!/^[0-9]{8,14}$/.test(code) || !name) return null;
+      return {id:code,name,aliases:brands+' '+code,size:safe(doc.quantity)};
+    }
     function fromProductSearch(obj) {
       const doc=obj?._source || obj;
-      if(!/^[0-9]{8,14}$/.test(String(doc?.code||''))) return null;
+      const identity=offIdentity(obj);
+      if(!identity) return null;
       const read = (tag) => {
         const val=doc.nutriments?.[tag+'_100g'] ?? doc.nutriments?.[tag]?.['100g'];
         if((typeof val!=='number' && typeof val!=='string') || !String(val).trim()) return NaN;
@@ -749,13 +762,13 @@
       const isLiquid=serving && /^(?:ml|l)$/i.test(serving[2]);
       return {id:'off_'+doc.code,name:(brands && !brandKey(name).includes(brandKey(brands)) ? brands+' ' : '')+name,
         aliases:doc.code,size,unit:isLiquid?'ml':'g',baseAmount:100,kcal,p,f,c,community:true,
-        amountBaseUnclear:!serving,source:'https://world.openfoodfacts.org/product/'+doc.code};
+        amountBaseUnclear:!serving,source:OFF_SOURCE+'/product/'+doc.code};
     }
     function productLine(row) {
       return {tempId:'product_'+Date.now()+'_'+row.id,action:'add',name:row.name,
         amount:row.baseAmount,unit:row.unit,kcal:row.kcal,p:row.p,f:row.f,c:row.c,
         source:row.source, lookupRow:row, isEstimated:!!row.community, fromLabel:!row.community,
-        note:row.community ? 'Open Food Facts · '+phrase('利用者登録データ。現物の表示で数値・単位を確認。','Community entry; verify values and unit on the package.','用户录入数据，请核对包装上的数值和单位。')
+        note:row.personal ? phrase('端末に保存した栄養値。','Saved on this device.','保存在本设备的营养数据。') : row.community ? 'Open Food Facts · '+phrase('利用者登録データ。現物の表示で数値・単位を確認。','Community entry; verify values and unit on the package.','用户录入数据，请核对包装上的数值和单位。')
           : phrase('メーカー公表値。味・サイズや現物の表示を確認。','Manufacturer data. Check the flavor, pack size and label.','厂商公布值，请核对口味、规格及包装。')};
     }
 
@@ -1818,7 +1831,10 @@
       const [brandQuery,setBrandQuery]=useState('');
       const [brandResults,setBrandResults]=useState({query:'',rows:[],status:''});
       const brandRequest=useRef(null);
-      const localProducts=useMemo(()=>productMatch(PRODUCT_DATA,brandQuery),[brandQuery]);
+      const productPanel=useRef(null);
+      const savedProducts=useMemo(()=>favorites.filter(f=>f.name && f.amount>0 && validNutrients(f)).map(f=>({...f,baseAmount:f.amount,personal:true})),[favorites]);
+      const allProducts=useMemo(()=>[...savedProducts,...PRODUCT_DATA],[savedProducts]);
+      const localProducts=useMemo(()=>productMatch(allProducts,brandQuery),[allProducts,brandQuery]);
       const showExternal=brandResults.query===brandQuery.trim();
       function suggestProduct(query) {
         brandRequest.current?.abort();
@@ -1834,23 +1850,47 @@
         const ms=setTimeout(()=>controller.abort(),8000);
         setBrandResults({query,rows:[],status:'loading'});
         try {
-          const params=new URLSearchParams({
-            q:query,langs:'ja,en',page_size:'20',fields:'code,product_name,product_name_ja,product_name_en,brands,quantity,nutriments'
-          });
-          const response=await fetch('https://search.openfoodfacts.org/search?'+params,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
-          if(!response.ok) throw Error('search unavailable');
-          const data=await response.json();
-          const hits=Array.isArray(data.hits)?data.hits:(Array.isArray(data.products)?data.products:[]);
-          const rows=[...new Map(hits.map(fromProductSearch).filter(Boolean).map(p=>[p.id,p])).values()];
-          // A complete name or all input tokens must match locally; loose API matches are not shown.
-          if(brandRequest.current===controller) setBrandResults({query,rows:productMatch(rows,query).filter(p=>!p.amountBaseUnclear),status:'done'});
+          const get=async url=>{
+            const response=await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+            if(!response.ok && response.status!==404) throw Error('search unavailable');
+            return response.ok ? response.json() : {};
+          };
+          const normalized=query.normalize('NFKC').replace(/[\s-]/g,'');
+          const isCode=/^(?:[0-9]{8}|[0-9]{12,14})$/.test(normalized);
+          let hits=[];
+          if(isCode) {
+            const data=await get(OFF_SOURCE+'/api/v2/product/'+normalized+'.json?fields='+encodeURIComponent(OFF_FIELDS));
+            if(data.product) hits=[data.product];
+          } else {
+            const params=new URLSearchParams({q:query,langs:'ja,en',page_size:'30',fields:OFF_FIELDS});
+            const data=await get('https://search.openfoodfacts.org/search?'+params);
+            hits=Array.isArray(data.hits)?data.hits:(Array.isArray(data.products)?data.products:[]);
+            const labels=productMatch(hits.map(offIdentity).filter(Boolean),query);
+            // Some indexed results omit the complete table or package unit. Load the actual product records by code.
+            const incomplete=labels.filter(label=>{
+              const row=hits.find(hit=>offIdentity(hit)?.id===label.id);
+              const info=fromProductSearch(row);
+              return !info || info.amountBaseUnclear;
+            }).slice(0,5);
+            if(incomplete.length) {
+              try {
+                const ids=incomplete.map(x=>x.id).join(',');
+                const more=await get(OFF_SOURCE+'/api/v2/search?code='+encodeURIComponent(ids)+'&fields='+encodeURIComponent(OFF_FIELDS));
+                if(Array.isArray(more.products)) hits=[...more.products,...hits];
+              } catch (_) {
+                // Keep successfully indexed results if detail lookup was unavailable.
+              }
+            }
+          }
+          const rows=[...new Map(hits.map(fromProductSearch).filter(p=>p && !p.amountBaseUnclear).reverse().map(p=>[p.id,p])).values()];
+          if(brandRequest.current===controller) setBrandResults({query,rows:productMatch(rows,isCode?normalized:query),status:'done'});
         } catch (_) {
           if(brandRequest.current===controller) setBrandResults({query,rows:[],status:'unavailable'});
         } finally {clearTimeout(ms);}
       }
       function addProduct(row) {
         setDraftPhoto(null);
-        setDraftItems(prev=>[...prev.filter(it=>!(it.unrecognized && brandKey(it.name)===brandKey(brandQuery))),productLine(row)]);
+        setDraftItems(prev=>[...prev.filter(it=>!(it.unrecognized && (brandKey(it.name)===brandKey(brandQuery) || (prev.length===1 && brandKey(textInput)===brandKey(brandQuery))))),productLine(row)]);
         setAiNotes('');
       }
 
@@ -1880,9 +1920,10 @@
         setErrorMsg('');
         setDraftPhoto(null);
         const whole=textInput.trim();
-        const product=productMatch(PRODUCT_DATA,whole);
+        const product=productMatch(allProducts,whole);
         if(product.length) {
           suggestProduct(whole);
+          requestAnimationFrame(()=>productPanel.current?.scrollIntoView({block:"nearest"}));
           setAiNotes(phrase('下の商品候補から、味とサイズが同じものを選んでください。','Choose the matching flavor and size below.','请从下方选择口味与规格一致的商品。'));
           return;
         }
@@ -2094,18 +2135,18 @@
             </section>
           )}
 
-          {mode==='text' && <section className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2" aria-label={phrase('商品名で探す','Find by product name','按商品名搜索')}>
+          {mode==='text' && <section ref={productPanel} className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2" aria-label={phrase('商品名で探す','Find by product name','按商品名搜索')}>
             <h2 className="text-sm font-bold">{phrase('商品名で探す','Find by product name','按商品名搜索')}</h2>
             <form className="flex gap-2" onSubmit={e=>{e.preventDefault();searchProductOnline();}}>
               <input type="search" maxLength={80} value={brandQuery} onChange={e=>suggestProduct(e.target.value)}
-                aria-label={phrase('商品名','Product name','商品名称')} placeholder={phrase('例：ザバス ココア、カップヌードル','e.g. SAVAS cocoa, Cup Noodles','例如：SAVAS 可可、合味道')}
+                aria-label={phrase('商品名','Product name','商品名称')} placeholder={phrase('例：ガルボ、ザバス、バーコード番号','e.g. SAVAS cocoa, Cup Noodles','例如：SAVAS 可可、合味道')}
                 className="min-w-0 flex-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"/>
               <button type="submit" disabled={brandKey(brandQuery).length<2 || (showExternal && brandResults.status==='loading')}
                 className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-45">
                 {phrase('ネット検索','Search online','在线搜索')}
               </button>
             </form>
-            <p className="text-[11px] text-slate-500">{phrase('メーカー確認済みの商品は入力するとすぐに表示。ネット検索では商品名だけを Open Food Facts に送ります。','Verified products appear as you type. Online search sends only the product name to Open Food Facts.','输入时会显示已核实商品。在线搜索仅将商品名发送至 Open Food Facts。')}</p>
+            <p className="text-[11px] text-slate-500">{phrase('メーカー確認済みの商品は入力するとすぐに表示。ネット検索では商品名かバーコード番号だけを Open Food Facts に送ります。','Verified products appear as you type. Online search sends only the product name to Open Food Facts.','输入时会显示已核实商品。在线搜索仅将商品名发送至 Open Food Facts。')}</p>
             {showExternal && brandResults.status==='loading' && <p role="status" className="text-xs">{phrase('検索中…','Searching…','搜索中…')}</p>}
             {(localProducts.length>0 || (showExternal && brandResults.rows.length>0)) && <ul className="space-y-1.5">
               {[...localProducts,...(showExternal ? brandResults.rows : [])].map(row=><li key={row.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -2113,9 +2154,9 @@
                   <strong>{row.name}{row.size?' · '+row.size:''}</strong>
                   <span className="block mt-0.5">{row.baseAmount}{row.unit} / {row.kcal} kcal / P {row.p} · F {row.f} · C {row.c}</span>
                 </button>
-                <a href={row.source} target="_blank" rel="noopener noreferrer" className="text-[11px] underline text-blue-700">
+                {row.source ? <a href={row.source} target="_blank" rel="noopener noreferrer" className="text-[11px] underline text-blue-700">
                   {row.community?'Open Food Facts':phrase('メーカーの栄養表示','Manufacturer label','厂商营养标签')}
-                </a>
+                </a> : <span className="text-[11px] text-slate-500">{phrase('端末保存','Saved on this device','本设备已保存')}</span>}
               </li>)}
             </ul>}
             {brandKey(brandQuery).length>=2 && !localProducts.length && !(showExternal && brandResults.rows.length) && brandResults.status!=='loading' && <div className="text-xs text-slate-600">
@@ -2411,6 +2452,13 @@
                          href={'https://www.google.com/search?q='+encodeURIComponent(item.name.slice(0,140)+' 栄養成分表示 メーカー 公式')}>
                         {phrase('メーカーの栄養成分表示を検索','Search for the manufacturer’s nutrition label','搜索制造商的营养标签')}
                       </a>
+                    )}
+                    {item.fromLabel && item.amount>0 && item.name.trim() && !item.needsChoice &&
+                     !allProducts.some(food=>brandKey(food.name)===brandKey(item.name)) && (
+                      <button type="button" className="text-xs text-blue-700 underline"
+                        onClick={()=>onAddFavorite({id:'fav_product_'+Date.now(),name:item.name.trim(),amount:item.amount,unit:item.unit,kcal:item.kcal,p:item.p,f:item.f,c:item.c,isEstimated:false})}>
+                        {phrase('次から商品名で出せるように保存','Save for future product searches','保存供下次按商品名称搜索')}
+                      </button>
                     )}
                     {!!item.choices?.length && (
                       <fieldset className="space-y-1.5">
