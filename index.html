@@ -775,10 +775,42 @@
         aliases:doc.code,size,unit:isLiquid?'ml':'g',baseAmount:100,kcal,p,f,c,community:true,
         amountBaseUnclear:!serving,source:OFF_SOURCE+'/product/'+doc.code};
     }
+    function splitProductAmount(input) {
+      const text=input.normalize('NFKC').trim();
+      if (!text || /[\n、,。]/.test(text)) return null;
+      const m=text.match(/^(.+?)[\s　]*(\d+(?:\.\d+)?)\s*(kg|g|グラム|ml|ミリリットル)?$/i);
+      if (!m) return null;
+      const name=m[1].trim(), quantity=Number(m[2]), supplied=(m[3]||'').toLowerCase();
+      if (brandKey(name).length<2 || !/[a-z\u3040-\u30ff\u3400-\u9fff]/i.test(name) || !quantity) return null;
+      const amount=supplied==='kg'?quantity*1000:quantity;
+      return amount<=10000?{name,amount,unit:/^(?:ml|ミリリットル)$/.test(supplied)?'ml':'g',explicit:!!supplied}:null;
+    }
+    function weighProduct(row, request) {
+      if (!request) return row;
+      const size=String(row.size||'').normalize('NFKC').trim().match(/^(\d+(?:\.\d+)?)\s*(kg|g|ml|l)$/i);
+      const naturalUnit=/^(g|ml)$/.test(row.unit)?row.unit:(size ? (/^(ml|l)$/i.test(size[2])?'ml':'g') : '');
+      const unit=request.explicit?request.unit:(naturalUnit||request.unit);
+      if(naturalUnit!==unit) return null;
+      const gramsOrMl=size?Number(size[1])*(/^(kg|l)$/i.test(size[2])?1000:1):0;
+      const basis=/^(g|ml)$/.test(row.unit)?row.baseAmount:(row.baseAmount===1?gramsOrMl:0);
+      if (!(basis>0)) return null;
+      return {...row,basisRow:{...row,unit,baseAmount:basis},baseAmount:request.amount,unit,
+        packMatch:gramsOrMl===request.amount,...calcFromMaster({...row,baseAmount:basis},request.amount)};
+    }
+    function selectWeighedProduct(rows, request) {
+      const candidates=rows.map(row=>weighProduct(row,request)).filter(Boolean);
+      if(candidates.length===1) return {exact:candidates[0],candidates};
+      const name=brandKey(request.name);
+      const exactNames=candidates.filter(row=>brandKey(row.name.replace(/\s*\d+(?:\.\d+)?\s*(?:g|ml|kg|l)$/i,''))===name);
+      if(exactNames.length===1) return {exact:exactNames[0],candidates};
+      const exactPacks=(exactNames.length?exactNames:candidates).filter(row=>row.packMatch);
+      const equivalent=exactPacks.length>0 && exactPacks.every(row=>NUTRIENT_KEYS.every(k=>row[k]===exactPacks[0][k]));
+      return {exact:equivalent?exactPacks[0]:null,candidates};
+    }
     function productLine(row) {
       return {tempId:'product_'+Date.now()+'_'+row.id,action:'add',name:row.name,
         amount:row.baseAmount,unit:row.unit,kcal:row.kcal,p:row.p,f:row.f,c:row.c,
-        source:row.source, lookupRow:row, isEstimated:!!row.community, fromLabel:!row.community,
+        source:row.source, lookupRow:row.basisRow || row, isEstimated:!!row.community, fromLabel:!row.community,
         note:row.personal ? phrase('端末に保存した栄養値。','Saved on this device.','保存在本设备的营养数据。') : row.community ? 'Open Food Facts · '+phrase('利用者登録データ。現物の表示で数値・単位を確認。','Community entry; verify values and unit on the package.','用户录入数据，请核对包装上的数值和单位。')
           : phrase('メーカー公表値。味・サイズや現物の表示を確認。','Manufacturer data. Check the flavor, pack size and label.','厂商公布值，请核对口味、规格及包装。')};
     }
@@ -1842,19 +1874,25 @@
       const [brandQuery,setBrandQuery]=useState('');
       const [brandResults,setBrandResults]=useState({query:'',rows:[],status:''});
       const brandRequest=useRef(null);
+      const [weighedRequest,setWeighedRequest]=useState(null);
       const productPanel=useRef(null);
       const savedProducts=useMemo(()=>favorites.filter(f=>f.name && f.amount>0 && validNutrients(f)).map(f=>({...f,baseAmount:f.amount,personal:true})),[favorites]);
       const allProducts=useMemo(()=>[...savedProducts,...PRODUCT_DATA],[savedProducts]);
       const localProducts=useMemo(()=>productMatch(allProducts,brandQuery),[allProducts,brandQuery]);
       const showExternal=brandResults.query===brandQuery.trim();
+      const compatibleProducts=useMemo(()=>{
+        const rows=[...localProducts,...(showExternal ? brandResults.rows : [])];
+        return weighedRequest?rows.map(row=>weighProduct(row,weighedRequest)).filter(Boolean):rows;
+      },[localProducts,showExternal,brandResults.rows,weighedRequest]);
       function suggestProduct(query) {
         brandRequest.current?.abort();
+        setWeighedRequest(null);
         setBrandQuery(query);
         setBrandResults({query:'',rows:[],status:''});
       }
-      async function searchProductOnline() {
-        const query=brandQuery.trim();
-        if(brandKey(query).length<2 || (showExternal && brandResults.status==='loading')) return;
+      async function searchProductOnline(value=brandQuery, request=null) {
+        const query=value.trim();
+        if(brandKey(query).length<2 || (value===brandQuery && showExternal && brandResults.status==='loading')) return;
         brandRequest.current?.abort();
         const controller=new AbortController();
         brandRequest.current=controller;
@@ -1894,12 +1932,25 @@
             }
           }
           const rows=[...new Map(hits.map(fromProductSearch).filter(p=>p && !p.amountBaseUnclear).reverse().map(p=>[p.id,p])).values()];
-          if(brandRequest.current===controller) setBrandResults({query,rows:productMatch(rows,isCode?normalized:query),status:'done'});
+          if(brandRequest.current===controller) {
+            const matched=productMatch(rows,isCode?normalized:query);
+            setBrandResults({query,rows:matched,status:'done'});
+            if(request) {
+              const {exact}=selectWeighedProduct(matched,request);
+              if(exact) useWeighedProduct(exact);
+            }
+          }
         } catch (_) {
           if(brandRequest.current===controller) setBrandResults({query,rows:[],status:'unavailable'});
         } finally {clearTimeout(ms);}
       }
+      function useWeighedProduct(row) {
+        setDraftPhoto(null);
+        setDraftItems([productLine(row)]);
+        setAiNotes('');
+      }
       function addProduct(row) {
+        if(weighedRequest) {useWeighedProduct(row);return;}
         setDraftPhoto(null);
         setDraftItems(prev=>[...prev.filter(it=>!(it.unrecognized && (brandKey(it.name)===brandKey(brandQuery) || (prev.length===1 && brandKey(textInput)===brandKey(brandQuery))))),productLine(row)]);
         setAiNotes('');
@@ -1931,14 +1982,42 @@
         setErrorMsg('');
         setDraftPhoto(null);
         const whole=textInput.trim();
-        const product=productMatch(allProducts,whole);
-        if(product.length) {
+        suggestProduct('');
+        const request=splitProductAmount(whole);
+        const product=productMatch(allProducts,request?.name || whole);
+        // Preserve multi-item and modify commands; normalize the name/weight of a single phrase.
+        const singleFood=request && !/\d(?:\s*(?:g|グラム|ml|ミリリットル|個|本|枚|合|杯|人前))?\s+\S/.test(request.name)
+          && !/を|から|に変更/.test(request.name);
+        const parsed=parseJapaneseMealText(singleFood
+          ? request.name.replace(/\s+/g,'')+request.amount+(request.explicit?request.unit:'')
+          : textInput,masterFoods);
+        if(request && product.length) {
+          const {exact,candidates}=selectWeighedProduct(product,request);
+          setBrandQuery(request.name);
+          setWeighedRequest(request);
+          if(exact) {useWeighedProduct(exact);return;}
+          setDraftItems([]);
+          if(!candidates.length) setAiNotes(phrase('この商品の栄養表示の単位と入力した単位が合いません。gまたはmLを確認してください。','Check whether the label uses g or mL.','请核对标签使用克还是毫升。'));
+          else setAiNotes('');
+          requestAnimationFrame(()=>productPanel.current?.scrollIntoView({block:"nearest"}));
+          return;
+        }
+        if(!request && product.length) {
           suggestProduct(whole);
+          setDraftItems([]);
           requestAnimationFrame(()=>productPanel.current?.scrollIntoView({block:"nearest"}));
           setAiNotes(phrase('下の商品候補から、味とサイズが同じものを選んでください。','Choose the matching flavor and size below.','请从下方选择口味与规格一致的商品。'));
           return;
         }
-        const parsed=parseJapaneseMealText(textInput,masterFoods);
+        if(request && !parsed.some(row=>row.lookupRow || row.masterId || row.needsChoice) && request.name.length<=80) {
+          setBrandQuery(request.name);
+          setWeighedRequest(request);
+          setDraftItems([]);
+          setAiNotes('');
+          void searchProductOnline(request.name,request);
+          requestAnimationFrame(()=>productPanel.current?.scrollIntoView({block:"nearest"}));
+          return;
+        }
         if(parsed.length && parsed.every(row=>row.unrecognized) && whole.length<=80 && !/[\n、,。]/.test(whole)) suggestProduct(whole);
         setDraftItems(parsed);
         setAiNotes(parsed.some(row=>row.unrecognized)
@@ -2113,7 +2192,7 @@
                 rows={3}
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
-                placeholder={tr("例: 米1合 胸350 ゆで卵2&#10;例: 卵黄1個追加 / そば150gを100gに変更")}
+                placeholder={phrase('例：ガルボチョコポケットパック38g、合挽き肉220、白ごはん150g','e.g. Nutella 30g, cooked white rice 150g','例如：Nutella 30g、米饭150g')}
                 className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
               />
 
@@ -2148,7 +2227,7 @@
 
           {mode==='text' && <section ref={productPanel} className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2" aria-label={phrase('商品名で探す','Find by product name','按商品名搜索')}>
             <h2 className="text-sm font-bold">{phrase('商品名で探す','Find by product name','按商品名搜索')}</h2>
-            <form className="flex gap-2" onSubmit={e=>{e.preventDefault();searchProductOnline();}}>
+            <form className="flex gap-2" onSubmit={e=>{e.preventDefault();searchProductOnline(brandQuery,weighedRequest);}}>
               <input type="search" maxLength={80} value={brandQuery} onChange={e=>suggestProduct(e.target.value)}
                 aria-label={phrase('商品名','Product name','商品名称')} placeholder={phrase('例：ガルボ、ザバス、バーコード番号','e.g. SAVAS cocoa, Cup Noodles','例如：SAVAS 可可、合味道')}
                 className="min-w-0 flex-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"/>
@@ -2157,10 +2236,11 @@
                 {phrase('ネット検索','Search online','在线搜索')}
               </button>
             </form>
-            <p className="text-[11px] text-slate-500">{phrase('メーカー確認済みの商品は入力するとすぐに表示。ネット検索では商品名かバーコード番号だけを Open Food Facts に送ります。','Verified products appear as you type. Online search sends only the product name to Open Food Facts.','输入时会显示已核实商品。在线搜索仅将商品名发送至 Open Food Facts。')}</p>
+            <p className="text-[11px] text-slate-500">{phrase('文章入力でも商品名＋重さを検索できます。未登録品を検索する際は商品名かバーコード番号だけを Open Food Facts に送ります。','Verified products appear as you type. Online search sends only the product name to Open Food Facts.','输入时会显示已核实商品。在线搜索仅将商品名发送至 Open Food Facts。')}</p>
             {showExternal && brandResults.status==='loading' && <p role="status" className="text-xs">{phrase('検索中…','Searching…','搜索中…')}</p>}
-            {(localProducts.length>0 || (showExternal && brandResults.rows.length>0)) && <ul className="space-y-1.5">
-              {[...localProducts,...(showExternal ? brandResults.rows : [])].map(row=><li key={row.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            {weighedRequest && compatibleProducts.length>1 && <p className="text-xs font-semibold">{phrase('同じ名前の候補があります。味やサイズを選んでください。','Choose the matching product.','请选择对应商品。')}</p>}
+            {compatibleProducts.length>0 && <ul className="space-y-1.5">
+              {compatibleProducts.map(row=><li key={row.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <button type="button" className="w-full text-left text-xs" onClick={()=>addProduct(row)}>
                   <strong>{row.name}{row.size?' · '+row.size:''}</strong>
                   <span className="block mt-0.5">{row.baseAmount}{row.unit} / {row.kcal} kcal / P {row.p} · F {row.f} · C {row.c}</span>
@@ -2170,10 +2250,12 @@
                 </a> : <span className="text-[11px] text-slate-500">{phrase('端末保存','Saved on this device','本设备已保存')}</span>}
               </li>)}
             </ul>}
-            {brandKey(brandQuery).length>=2 && !localProducts.length && !(showExternal && brandResults.rows.length) && brandResults.status!=='loading' && <div className="text-xs text-slate-600">
+            {brandKey(brandQuery).length>=2 && !compatibleProducts.length && brandResults.status!=='loading' && <div className="text-xs text-slate-600">
               <p>{showExternal && brandResults.status==='unavailable'
                 ?phrase('商品データベースに接続できませんでした。','Could not reach the product database.','无法连接商品数据库。')
-                :phrase('確認済みの候補がありません。','No verified product found.','未找到已核实商品。')}</p>
+                :weighedRequest && (localProducts.length || (showExternal && brandResults.rows.length))
+                  ?phrase('商品は見つかりましたが、その単位で計算できません。g・mLや商品の栄養表示を確認してください。','Product found, but the requested unit cannot be converted.','已找到商品，但无法换算单位。')
+                  :phrase('栄養値を確認できる候補がありません。','No product with verifiable nutrition found.','未找到营养信息可核实的商品。')}</p>
               <a href={'https://www.google.com/search?q='+encodeURIComponent(brandQuery.trim()+' メーカー 栄養成分表示')} target="_blank" rel="noopener noreferrer" className="underline text-blue-700">
                 {phrase('メーカーの栄養表示を探す','Find the manufacturer label','查找厂商营养标签')}
               </a>
