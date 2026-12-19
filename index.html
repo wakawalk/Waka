@@ -495,8 +495,8 @@
             amount: finalAmount,
             unit: finalUnit,
             ...nutrients,
-            isEstimated: isEstimated || Boolean(master.ref),
-            source:master.ref ? MEXT_SOURCE : '', lookupRow:master.ref ? master : null, assumeAmount: amount === null,
+            isEstimated: isEstimated || Boolean(master.ref || master.source),
+            source:master.source || (master.ref ? MEXT_SOURCE : ''), lookupRow:master.ref || master.source ? master : null, assumeAmount: amount === null,
             note: [isEstimated ? '数量未指定のため標準初期値を適用' : '', master.note].filter(Boolean).join(' · ')
           });
         } else {
@@ -581,7 +581,7 @@
       const amount = item.assumeAmount ? food.baseAmount : item.amount;
       return {...item, masterId:food.id, name:food.name, amount, unit:food.unit,
         ...calcFromMaster(food, amount), isEstimated:true, needsChoice:false, unrecognized:false,
-        lookupRow:food, source:food.ref ? MEXT_SOURCE : '', isEstimateOnly:false, basis:null,
+        lookupRow:food, source:food.source || (food.ref ? MEXT_SOURCE : ''), isEstimateOnly:false, basis:null,
         note: [food.note, item.basisHint || (item.assumeAmount ? phrase('量は仮入力。', 'Default amount. ', '重量为暂定。') : '')].filter(Boolean).join(' · ')};
     }
 
@@ -612,9 +612,20 @@
     };
     const dbAliases = new Map(Object.entries(DB_ALIASES).flatMap(([ref,names]) =>
       names.map(name=>[dbKey(name), FOOD_BY_REF.get(ref)])));
+    function mixedMince(key) {
+      if (!/^(?:(?:合(?:い)?(?:挽(?:き)?|ひき|びき)|あい(?:挽(?:き)?|ひき|びき))(?:肉|にく)?|(?:牛豚|豚牛)(?:合(?:い)?)?(?:挽(?:き)?|ひき|びき)(?:肉|にく)?)(?:生|調理前)?$/.test(key)) return null;
+      const beef=FOOD_BY_REF.get('11089'), pork=FOOD_BY_REF.get('11163');
+      if (!beef || !pork) return null;
+      return {id:'mixed_mince_raw_50_50',name:phrase('牛豚合いびき肉（生・牛豚1:1の目安）','Ground beef and pork (raw, estimated 1:1)','牛猪混合肉末（生，按1:1估算）'),
+        unit:'g',baseAmount:100,source:MEXT_SOURCE,
+        ...Object.fromEntries(['kcal','p','f','c'].map(k=>[k,(beef[k]+pork[k])/2])),
+        note:phrase('牛・豚の生ひき肉を重量比1:1で推定。配合や脂身で変わります。','Estimated from raw beef and pork at a 1:1 weight ratio. Actual values vary.','按生牛肉和猪肉的重量比1:1估算，实值因配比和脂肪而异。')};
+    }
     function lookupFood(query, unit) {
       const raw = dbKey(query);
       if (raw.length<2 || (unit && unit !== 'g')) return {exact:null,choices:[]};
+      const blend = mixedMince(raw);
+      if (blend) return {exact:blend, choices:[]};
       const exact = dbAliases.get(raw) || FOOD_DB.find(row=>row.key===raw);
       if (exact) return {exact, choices:[]};
       const pieces = ['和牛','輸入','赤肉','皮下脂肪なし','皮なし','皮つき','脂身つき','生','焼き','焼','ゆで','蒸し','水煮','油いため','油揚げ'];
@@ -2485,7 +2496,8 @@
                         <div key={f.key} className="bg-white px-2 py-1 rounded-lg border border-slate-200">
                           <div className="text-[10px] text-slate-400">{f.label}</div>
                           <NutritionNumber
-                            value={item[f.key]}
+                            value={(item.needsChoice || item.unrecognized) && !item[f.key] ? '' : item[f.key]}
+                            placeholder="—"
                             onValue={(raw) => {
                               const next = [...draftItems];
                               next[idx] = {
@@ -2523,7 +2535,9 @@
               <div className="bg-slate-900 text-white rounded-xl p-3 flex items-center justify-between text-xs">
                 <span className="font-bold">{tr("合計プレビュー")}</span>
                 <div className="font-extrabold">
-                  {draftTotals.kcal} kcal / P:{draftTotals.p}g F:{draftTotals.f}g C:{draftTotals.c}g
+                  {draftItems.some(it=>it.needsChoice || (it.unrecognized && !NUTRIENT_KEYS.some(k=>it[k]>0)))
+                    ? phrase('未計算の食品があります','Some nutrition values are missing','部分食品的营养值未计算')
+                    : `${draftTotals.kcal} kcal / P:${draftTotals.p}g F:${draftTotals.f}g C:${draftTotals.c}g`}
                 </div>
               </div>
 
